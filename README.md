@@ -100,14 +100,16 @@ Updates are picked up from GitHub Releases via `checkver` / `autoupdate`.
 WinGet manifests live in `packaging/winget/manifests/h/hariharen9/Diskx/<version>/` (version, installer and default-locale YAML files):
 
 ```powershell
-# Install from the local manifest files in this repository
-winget install --manifest packaging\winget\manifests\h\hariharen9\Diskx\0.3.0
+# Install from the local manifest files in this repository.
+# Local manifests must be enabled once (as administrator):
+#   winget settings --enable LocalManifestFiles
+winget install -m packaging\winget\manifests\h\hariharen9\Diskx\0.3.0
 
 # Or, once the manifest is accepted into the community repository:
 winget install hariharen9.Diskx
 ```
 
-The manifests use the WinGet portable installer schema and can be validated with `winget validate --manifest <dir>`.
+The manifests use the WinGet portable installer schema and validate with `winget validate --manifest <dir>`. To submit them to the community repository, run `wingetcreate submit packaging\winget\manifests\h\hariharen9\Diskx\0.3.0`.
 
 ### Cargo (crates.io / from source)
 
