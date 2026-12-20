@@ -67,6 +67,30 @@ cargo build --release
 - For new CLI flags or output fields, keep the `diskx/v1` JSON schema backwards compatible where possible and document additions.
 - If you add a new analysis feature, include both human-readable and `--json` output plus tests.
 
+## Releasing
+
+1. Bump `version` in `Cargo.toml` (and update `Cargo.lock` with `cargo check`) and move the `CHANGELOG.md` entries under the new version.
+2. Commit, tag, and push:
+   ```sh
+   git tag vX.Y.Z
+   git push origin main vX.Y.Z
+   ```
+3. The **Release** workflow then:
+   - builds and tests Windows, Linux (x86_64/aarch64) and macOS (x86_64/aarch64) binaries,
+   - publishes the GitHub Release with all binaries plus `SHA256SUMS`,
+   - publishes the crate to crates.io (if the `CARGO_REGISTRY_TOKEN` repository secret is set and the version is not already published),
+   - updates `bucket/diskx.json` (Scoop) and creates `packaging/winget/manifests/h/hariharen9/Diskx/<version>/` from the release checksums and commits them to `main` via `scripts/update_manifests.py`.
+4. For WinGet, submit the new manifest directory to the community repository (once the CLA is signed):
+   ```powershell
+   wingetcreate submit --prtitle "New package: hariharen9.Diskx version X.Y.Z" --no-open packaging\winget\manifests\h\hariharen9\Diskx\X.Y.Z
+   ```
+
+Repository secret needed for automatic crates.io publishing:
+
+```powershell
+gh secret set CARGO_REGISTRY_TOKEN -R hariharen9/Diskx
+```
+
 ## Reporting bugs
 
 Use the GitHub issue templates. Please include:

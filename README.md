@@ -114,7 +114,7 @@ The manifests use the WinGet portable installer schema and validate with `winget
 ### Cargo (crates.io / from source)
 
 ```sh
-cargo install diskx          # from crates.io (once published)
+cargo install diskx          # from crates.io (published: diskx 0.3.0)
 cargo install --path .       # from a local checkout
 cargo build --release        # build only: target/release/diskx(.exe)
 ```

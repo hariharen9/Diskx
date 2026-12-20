@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Release automation** in `.github/workflows/release.yml`:
+  - `publish-crates` job verifies the Cargo.toml version matches the tag, skips if that version is already on crates.io, and otherwise runs `cargo publish --locked` using the `CARGO_REGISTRY_TOKEN` repository secret (warns and skips when the secret is not configured).
+  - `update-manifests` job downloads the release `SHA256SUMS`, runs `scripts/update_manifests.py` to update `bucket/diskx.json` and create the WinGet manifest directory for the new version, and commits the changes to `main`.
+- Published `diskx` **0.3.0** on crates.io (`cargo install diskx` verified).
+- Submitted the WinGet manifest to the community repository: [microsoft/winget-pkgs#512278](https://github.com/microsoft/winget-pkgs/pull/512278) (pending CLA signature).
+
 ## [0.3.0] - 2026-12-20
 
 ### Added
