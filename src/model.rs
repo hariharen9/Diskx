@@ -326,7 +326,8 @@ impl ScanResult {
             cur = e.parent;
         }
         parts.reverse();
-        parts.join("\\")
+        let sep = if cfg!(windows) { "\\" } else { "/" };
+        parts.join(sep)
     }
 
     /// Absolute path for an entry (target path joined with its relative path).

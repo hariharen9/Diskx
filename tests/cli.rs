@@ -66,7 +66,7 @@ fn end_to_end_portable_cli() {
     assert_eq!(j["counts"]["directories"], 6);
     // logical: 3*1000 + 5 + 4096 = 7101
     assert_eq!(j["sizes"]["logical_bytes"], 7101);
-    assert_eq!(j["sizes"]["allocated_estimated"], true);
+    assert_eq!(j["sizes"]["allocated_estimated"], cfg!(windows));
     let dirs = j["largest_directories"].as_array().unwrap();
     assert_eq!(dirs.len(), 4);
     assert_eq!(dirs[0]["name"], "archive");
@@ -207,7 +207,9 @@ fn end_to_end_portable_cli() {
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(
-            err.contains("access denied") || err.contains("administrator"),
+            err.contains("access denied")
+                || err.contains("administrator")
+                || err.contains("Windows"),
             "stderr: {}",
             err
         );

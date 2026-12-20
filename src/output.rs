@@ -298,7 +298,7 @@ pub fn print_summary(
         format!("{}{}", format_duration_ms(m.duration_ms), pal.gray(&rate)),
     );
     let mut notes: Vec<String> = Vec::new();
-    if m.source != ScanSource::Portable && m.hard_links > 0 {
+    if m.hard_links > 0 {
         notes.push(format!("{} hard links", human_count(m.hard_links)));
     }
     if m.reparse_points > 0 {

@@ -5,19 +5,31 @@
 //! sizes for the requested subtree.
 
 pub mod mft;
+#[cfg(windows)]
 pub mod volume;
 
+#[cfg(windows)]
 use crate::cache::{self, CacheStamp};
 use crate::errors::ScanError;
+#[cfg(windows)]
 use crate::format::now_unix;
 use crate::model::*;
-use crate::scan::{display_path, ScanOptions};
+#[cfg(windows)]
+use crate::scan::display_path;
+#[cfg(windows)]
+use crate::scan::ScanOptions;
+#[cfg(windows)]
 use crate::util::Progress;
 use mft::*;
 use rayon::prelude::*;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+#[cfg(windows)]
+use std::collections::HashSet;
+#[cfg(windows)]
 use std::path::Path;
+#[cfg(windows)]
 use std::time::Instant;
+#[cfg(windows)]
 use volume::*;
 
 struct RawName {
@@ -317,6 +329,7 @@ pub fn parse_mft_stream(stream: &[u8], record_size: usize) -> Result<ScanResult,
 }
 
 /// Read `buf.len()` bytes at a logical offset of the $MFT stream using decoded data runs.
+#[cfg(windows)]
 fn read_runs_logical(
     vol: &VolumeHandle,
     runs: &[DataRun],
@@ -359,6 +372,7 @@ fn read_runs_logical(
     Ok(())
 }
 
+#[cfg(windows)]
 fn finalize_target(
     mut vol_res: ScanResult,
     target: &Path,
@@ -400,6 +414,7 @@ fn finalize_target(
     Ok(res)
 }
 
+#[cfg(windows)]
 pub fn scan_ntfs(
     target: &Path,
     is_volume: bool,

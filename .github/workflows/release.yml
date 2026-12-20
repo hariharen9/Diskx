@@ -9,9 +9,28 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    name: Build and publish Windows release
-    runs-on: windows-latest
+  build:
+    name: Build (${{ matrix.asset }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            asset: diskx.exe
+            bin: target/release/diskx.exe
+          - os: ubuntu-latest
+            asset: diskx-linux-x86_64
+            bin: target/release/diskx
+          - os: ubuntu-24.04-arm
+            asset: diskx-linux-aarch64
+            bin: target/release/diskx
+          - os: macos-latest
+            asset: diskx-macos-aarch64
+            bin: target/release/diskx
+          - os: macos-15-intel
+            asset: diskx-macos-x86_64
+            bin: target/release/diskx
     steps:
       - uses: actions/checkout@v4
 
@@ -27,9 +46,35 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked
 
+      - name: Stage release asset
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "${{ matrix.bin }}" "dist/${{ matrix.asset }}"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: target/release/diskx.exe
+          files: dist/*
           generate_release_notes: true
           fail_on_unmatched_files: true

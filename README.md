@@ -3,12 +3,12 @@
 [![CI](https://github.com/hariharen9/Diskx/actions/workflows/ci.yml/badge.svg)](https://github.com/hariharen9/Diskx/actions/workflows/ci.yml)
 [![GitHub release](https://img.shields.io/github/v/release/hariharen9/Diskx?include_prereleases&sort=semver)](https://github.com/hariharen9/Diskx/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-lightgrey.svg)](#engines-and-elevation)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#engines-and-elevation)
 [![Rust](https://img.shields.io/badge/rust-2021-orange.svg)](Cargo.toml)
 
-**High-performance filesystem intelligence CLI for Windows.**
+**High-performance filesystem intelligence CLI — Windows-first, also runs on macOS and Linux.**
 
-DiskX tells you what is consuming storage — fast. On NTFS volumes it reads the Master File Table (`$MFT`) directly (the technique behind WizTree) instead of walking directories, reconstructs the full directory hierarchy, and reports logical vs. allocated sizes. When raw volume access is unavailable (not elevated, non-NTFS, other platforms) it falls back to a fast parallel portable scanner and tells you exactly which engine was used.
+DiskX tells you what is consuming storage — fast. On Windows NTFS volumes it reads the Master File Table (`$MFT`) directly (the technique behind WizTree) instead of walking directories, reconstructs the full directory hierarchy, and reports logical vs. allocated sizes. When raw volume access is unavailable (not elevated, non-NTFS) — and on **macOS and Linux** — it uses a fast parallel portable scanner and tells you exactly which engine was used. The portable engine on Unix reads allocated sizes from filesystem block counts (sparse-aware), detects hard links via device+inode, and never follows symlinks.
 
 ```powershell
 diskx
@@ -25,8 +25,8 @@ diskx explore
   - Handles hard links (multiple `$FILE_NAME` attributes), extension records via `$ATTRIBUTE_LIST`, resident data, sparse files, compressed files (`CompressedSize`), and alternate data streams (allocated clusters counted toward physical usage).
   - DOS 8.3 short names are filtered in favour of long names; deleted/invalid records are skipped safely; fixup mismatches are reported.
   - Streams the MFT in 8 MB batches; parsing is parallelised per record.
-- **Portable engine** — parallel recursive scan with `std::fs`/`read_dir`, no elevation needed, works on any filesystem. Reparse points / symlinks are recorded but never followed; allocated sizes are cluster-rounded estimates and clearly marked as estimated.
-- **Optional validated cache** — `--cache` stores a volume snapshot in `%LOCALAPPDATA%\DiskX\cache`. A cache hit is only accepted when the volume serial, MFT valid data length, USN journal ID and next USN all match the live volume, so stale data is never returned silently. `--refresh` forces a new scan and rewrites the cache; `diskx cache status|clear` manages snapshots.
+- **Portable engine (Windows, macOS, Linux)** — parallel recursive scan with `std::fs`/`read_dir`, no elevation needed, works on any filesystem. Reparse points / symlinks are recorded but never followed. On Windows allocated sizes are cluster-rounded estimates (clearly marked); on Unix they come from filesystem block counts (`st_blocks`, sparse-aware) and hard links are detected via device+inode.
+- **Optional validated cache** — `--cache` stores a volume snapshot in `%LOCALAPPDATA%\DiskX\cache` on Windows (`$XDG_CACHE_HOME/diskx` or `~/.cache/diskx` on Unix). A cache hit is only accepted when the volume serial, MFT valid data length, USN journal ID and next USN all match the live volume, so stale data is never returned silently. `--refresh` forces a new scan and rewrites the cache; `diskx cache status|clear` manages snapshots. Caching applies to NTFS MFT snapshots (Windows).
 - **Rich analysis** — largest files, ranked directories, extension breakdown, staged duplicate detection (size → 64 KB prefix hash → full BLAKE3), empty files/directories (including nested empty directories), storage insights (large files, old files, temp/cache/build dirs, size and age distributions), directory tree.
 - **Scriptable output** — stable `diskx/v1` JSON for every command, full entry-level CSV export (`--csv FILE` or `-` for stdout), glob filtering (`--filter "*.zip"`).
 - **Interactive TUI** (`diskx explore`) — directory explorer with sorting, live search, extension filter, metadata popup, open in Explorer, rescan, largest-files view, extension view and a proportional terminal **treemap**.
@@ -36,7 +36,7 @@ diskx explore
 
 ## Build & install
 
-Requires a recent Rust toolchain (tested with 1.97 on Windows 10/11) only if you build from source.
+Prebuilt release binaries are published for Windows (x86_64), Linux (x86_64 / aarch64) and macOS (x86_64 / Apple Silicon). A recent Rust toolchain (tested with 1.97) is only required if you build from source.
 
 ### One-line install (Windows)
 
@@ -49,7 +49,7 @@ curl.exe -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.p
 .\install.ps1
 
 # Pin a specific release tag
-$env:DISKX_VERSION = "v0.1.0"; irm https://raw.githubusercontent.com/hariharen9/Diskx/main/install.ps1 | iex
+$env:DISKX_VERSION = "v0.2.0"; irm https://raw.githubusercontent.com/hariharen9/Diskx/main/install.ps1 | iex
 
 # curl: grab the exe directly (creates the install dir first)
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.local\bin" | Out-Null
@@ -61,7 +61,22 @@ Remove-Item "$env:USERPROFILE\.local\bin\diskx.exe"
 
 The installer downloads `https://github.com/hariharen9/Diskx/releases/latest/download/diskx.exe` (or `/releases/download/<version>/diskx.exe`), verifies it is a Windows executable (`MZ` header), installs it to `%USERPROFILE%\.local\bin`, and adds that folder to your user `PATH` if needed. If a local checkout build exists (`target\release\diskx.exe`), the script uses that instead of downloading. To install from a fork, set `$env:DISKX_REPO = "owner/repo"` or pass `-Repo owner/repo`.
 
+### One-line install (macOS / Linux)
+
+```sh
+# curl | sh — detects OS/arch, downloads the matching release binary to ~/.local/bin/diskx
+curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh
+
+# Pin a version or choose an install directory
+curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | DISKX_VERSION=v0.2.0 sh
+curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | DISKX_INSTALL_DIR="$HOME/bin" sh
+```
+
+The script selects the right release asset (`diskx-linux-x86_64`, `diskx-linux-aarch64`, `diskx-macos-x86_64` or `diskx-macos-aarch64`), marks it executable, and installs it to `~/.local/bin/diskx`. If that directory is not on your `PATH`, add it with `export PATH="$HOME/.local/bin:$PATH"`. Uninstall by deleting `~/.local/bin/diskx`.
+
 ### From source / local checkout
+
+Windows:
 
 ```powershell
 # Option A: one-step installer (copies the local release build to %USERPROFILE%\.local\bin, adds it to PATH)
@@ -75,27 +90,42 @@ cargo build --release
 # binary: target\release\diskx.exe
 ```
 
-After installing, `diskx` works from any directory in any new terminal. Uninstall with `.\install.ps1 -Uninstall` or `cargo uninstall diskx`.
+macOS / Linux:
 
-DiskX is a single native Windows executable, so `pip install`, `uv tool install` and `npm install -g` do not apply directly — those install Python/Node packages. Only use them if someone publishes a wrapper package that downloads this exe; the native installers above (or a Scoop/WinGet manifest) are the right fit.
+```sh
+cargo build --release          # binary: target/release/diskx
+cargo install --path .         # installs to ~/.cargo/bin/diskx
+# or use the local installer: sh ./install.sh
+```
+
+After installing, `diskx` works from any directory in any new terminal. Uninstall with `.\install.ps1 -Uninstall` / `cargo uninstall diskx` (or delete `~/.local/bin/diskx` on Unix).
+
+DiskX ships as a single native executable per platform, so `pip install`, `uv tool install` and `npm install -g` do not apply directly — those install Python/Node packages. Only use them if someone publishes a wrapper package that downloads these binaries; the native installers above (or Scoop/WinGet/Homebrew formulas) are the right fit.
 
 ---
 
 ## Engines and elevation
 
-| Engine | When used | Elevation | Notes |
-|---|---|---|---|
-| **NTFS MFT** (`ntfs-mft`) | Default (`--engine auto` or `--engine ntfs`) on an NTFS volume when the volume can be opened | **Administrator required** | Direct `$MFT` parse; exact logical + allocated sizes, hard links, compression, sparse, ADS |
-| **Portable** (`portable`) | `--engine portable`, non-NTFS volumes, non-Windows, or as automatic fallback when MFT access is denied | Not required | Recursive parallel scan; allocated sizes are cluster-rounded estimates; hard links are not distinguished |
+| Engine | Platforms | When used | Elevation | Notes |
+|---|---|---|---|---|
+| **NTFS MFT** (`ntfs-mft`) | **Windows only** | Default (`--engine auto` or `--engine ntfs`) on an NTFS volume when the volume can be opened | **Administrator required** | Direct `$MFT` parse; exact logical + allocated sizes, hard links, compression, sparse, ADS |
+| **Portable** (`portable`) | Windows, macOS, Linux | Default on macOS/Linux; on Windows when MFT is unavailable/denied, on non-NTFS volumes, or with `--engine portable` | Not required | Parallel recursive scan. Windows: allocated sizes are cluster-rounded estimates, hard links not distinguished. Unix: allocated sizes come from filesystem block counts (`st_blocks`), hard links are detected by device+inode, symlinks are never followed |
 
-Run DiskX from an **elevated terminal** (PowerShell/Terminal "Run as administrator") to unlock the MFT engine. Without elevation `diskx` prints a clear warning and uses the portable scanner automatically. Use `--engine ntfs` to require the MFT engine and fail instead of falling back. `diskx info` shows whether the MFT engine is available for the current volume.
+Run DiskX from an **elevated terminal** (PowerShell/Terminal "Run as administrator") on Windows to unlock the MFT engine. Without elevation `diskx` prints a clear warning and uses the portable scanner automatically. Use `--engine ntfs` to require the MFT engine and fail instead of falling back. `diskx info` shows whether the MFT engine is available for the current volume. On macOS and Linux the MFT engine is not available and the portable engine is used automatically (this is reported clearly in the output).
 
 ```powershell
+# Windows
 diskx info C:\Users\Me
 diskx scan C:\Users\Me --cache          # scan and write validated cache
 diskx scan C:\Users\Me --cache          # instant cache hit if nothing changed
 diskx scan C:\Users\Me --refresh        # force fresh scan + update cache
 diskx scan --volume C: --engine ntfs    # whole-volume analysis
+
+# macOS / Linux
+diskx info /home/me
+diskx scan /home/me
+diskx scan --volume /                   # analyse the root filesystem
+diskx explore ~/Downloads
 ```
 
 ---
@@ -104,7 +134,7 @@ diskx scan --volume C: --engine ntfs    # whole-volume analysis
 
 ```text
 diskx [PATH]                     Summary report for a directory (default)
-diskx scan [PATH]                Same as above; supports --volume C:
+diskx scan [PATH]                Same as above; supports --volume C: (Windows) or --volume / (Unix)
 diskx largest [N] [PATH]         Largest files (N is a shortcut for --top N)
 diskx folders [PATH]             Directories ranked by descendant size
 diskx extensions [PATH]          Storage breakdown by extension
@@ -121,7 +151,7 @@ diskx cache status | clear       Manage cached volume snapshots
 
 | Option | Applies to | Description |
 |---|---|---|
-| `--volume <DRIVE>` | all scan-based commands | Analyse a whole volume, e.g. `C:` |
+| `--volume <VOLUME>` | all scan-based commands | Analyse a whole volume: a drive like `C:` on Windows, or a mount path like `/` on Unix |
 | `--engine <auto\|ntfs\|portable>` | scan-based commands | Scanner selection (default `auto`) |
 | `--cache` / `--no-cache` / `--refresh` | scan-based commands | Cache control (cache is opt-in) |
 | `--filter <GLOB>` | scan, largest, extensions, duplicates, empty | Case-insensitive glob on file names; comma-separated patterns allowed (`"*.zip,*.iso"`) |
@@ -200,7 +230,7 @@ path,name,type,logical_bytes,allocated_bytes,modified_utc,created_utc,attributes
 | `c` / `Esc` | Clear filters / close popup |
 | `Tab` or `1` `2` `3` `4` | Switch views: Explorer, Treemap, Largest, Extensions |
 | `m` | Metadata popup for the selected entry |
-| `o` | Open selected item in Windows Explorer |
+| `o` | Open selected item in the system file manager (Explorer / Finder / `xdg-open`) |
 | `r` | Rescan the target |
 | `?` | Help overlay |
 | `q` / `Ctrl+C` | Quit |
@@ -214,8 +244,9 @@ The treemap uses proportional slice-and-dice blocks coloured by directory/extens
 - **Logical size** — content length of the file's unnamed main data stream.
 - **Allocated size** — storage attributed by the filesystem:
   - NTFS: from non-resident `$DATA` attributes. Compressed files use `CompressedSize` (the real on-disk footprint); sparse files use the allocated cluster count; resident files (data inside the MFT record) allocate 0 clusters; non-resident alternate data streams add to physical allocation.
-  - Portable: `ceil(logical / cluster) * cluster`, marked `allocated_estimated: true`.
-- **Hard links** — each directory entry is listed and contributes its logical size to the directory that contains it. Physical allocation is reported once: the summary shows both **unique** allocated bytes and **apparent** allocated bytes; JSON exposes `unique_allocated_bytes`, `unique_files` and `hard_links`.
+  - Portable on Windows: `ceil(logical / cluster) * cluster`, marked `allocated_estimated: true`.
+  - Portable on Unix (macOS/Linux): `st_blocks * 512` from `lstat` — actual allocated blocks, so sparse files are accurate and `allocated_estimated` is `false`.
+- **Hard links** — each directory entry is listed and contributes its logical size to the directory that contains it. Physical allocation is reported once: the summary shows both **unique** allocated bytes and **apparent** allocated bytes; JSON exposes `unique_allocated_bytes`, `unique_files` and `hard_links`. On Unix the portable engine detects hard links by `(device, inode)`; on Windows the portable engine cannot detect them (the NTFS MFT engine can).
 - **Reparse points / junctions / symlinks** — never traversed recursively. The entry itself is counted; its target is not.
 - **Directories** — own logical/allocated size is 0; totals are the sum of descendants.
 - **Directory counts** — exclude the analysed root itself.
@@ -256,12 +287,14 @@ The suite covers:
 
 ## Limitations
 
-- The MFT engine requires Windows and an elevated process; without it the portable scanner is used and reported clearly.
+- The NTFS MFT engine requires Windows and an elevated process; without it (and on macOS/Linux) the portable scanner is used and reported clearly.
 - Mounted folder volumes (non-drive-letter mount points) are not supported by the MFT engine and fall back to portable scanning.
 - `$MFT` attribute-list extension resolution is best-effort; if an extension record cannot be located from the current runs, DiskX reports a warning and the live MFT read may fail over to the portable engine.
+- The optional metadata cache stores NTFS MFT snapshots only (Windows); portable scans on any platform are not cached.
 - Named alternate data streams add to allocated size but not to logical size.
 - Duplicate detection hashes candidate file contents at scan time; files that change during hashing can be skipped (reported as read errors).
-- The portable scanner cannot detect hard links or distinguish compressed/sparse files.
+- The portable scanner on Windows cannot detect hard links or distinguish compressed/sparse files (Unix uses block counts and inode detection instead).
+- On Unix, `volume` reports `/` as the volume name and filesystem type is detected from common Linux/macOS filesystem magic values (falling back to `unix`).
 - `diskx tree` does not support `--json` (use `folders --json` or `--json`).
 
 ---
@@ -282,15 +315,18 @@ src/
 ├── tui.rs           Ratatui explorer, treemap, largest/extensions views
 └── scan/
     ├── mod.rs       Engine selection, path normalisation, fallback
-    ├── portable.rs  Parallel recursive scanner
+    ├── portable.rs  Parallel recursive scanner (Windows FindFirstFile metadata; Unix lstat/statvfs)
     └── ntfs/
-        ├── volume.rs  CreateFileW/DeviceIoControl/ReadFile wrappers, volume info
-        ├── mft.rs     FILE record parser (fixups, attributes, data runs)
-        └── mod.rs     MFT streaming, hierarchy builder, target subtree, cache
+        ├── volume.rs  [Windows] CreateFileW/DeviceIoControl/ReadFile wrappers, volume info
+        ├── mft.rs     [all platforms] FILE record parser (fixups, attributes, data runs)
+        └── mod.rs     [Windows live] MFT streaming, hierarchy builder, target subtree, cache
+
+install.ps1          Windows installer (local build or GitHub Releases)
+install.sh           macOS / Linux installer (GitHub Releases)
 
 .github/
-├── workflows/ci.yml       CI: fmt, clippy (-D warnings), tests, release build
-├── workflows/release.yml  Tag-triggered release: builds and uploads diskx.exe
+├── workflows/ci.yml       CI: fmt, clippy (-D warnings) + tests/build on Windows, Linux, macOS
+├── workflows/release.yml  Tag-triggered release: builds Windows, Linux (x64/arm64), macOS (x64/arm64)
 ├── ISSUE_TEMPLATE/        Bug report / feature request forms
 ├── PULL_REQUEST_TEMPLATE.md
 └── dependabot.yml         Weekly Cargo + GitHub Actions updates

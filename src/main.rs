@@ -293,6 +293,20 @@ fn cmd_cache(c: CacheCmd) -> Result<(), String> {
     Ok(())
 }
 
+struct MftSummary {
+    records: u64,
+    record_size: u32,
+    valid_bytes: u64,
+    start_lcn: i64,
+}
+
+fn engine_error_message(e: Option<String>) -> String {
+    match e {
+        Some(s) => s,
+        None => "unknown reason".to_string(),
+    }
+}
+
 fn cmd_info(c: InfoCmd) -> Result<(), String> {
     let pal = Palette::new(c.color.into());
     let raw = c.path.unwrap_or_else(|| PathBuf::from("."));
@@ -300,44 +314,63 @@ fn cmd_info(c: InfoCmd) -> Result<(), String> {
     if !target.exists() {
         return Err(format!("'{}' does not exist", target.display()));
     }
-    let root: String;
-    let mut vinfo = scan::ntfs::volume::VolumeInfo::default();
+    let stats = scan::portable::volume_stats(&target);
     #[cfg(windows)]
-    {
-        root = scan::ntfs::volume::volume_root_for(&target).unwrap_or_default();
-        if !root.is_empty() {
-            vinfo = scan::ntfs::volume::volume_info(&root);
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        root = String::new();
-    }
-    let mut ntfs_data: Option<scan::ntfs::volume::NtfsVolumeData> = None;
-    let mut usn: Option<scan::ntfs::volume::UsnJournalData> = None;
-    let mut engine_error: Option<String> = None;
     let mut file_id: Option<u64> = None;
+    #[cfg(not(windows))]
+    let file_id: Option<u64> = None;
+    #[cfg(windows)]
+    let mut mft: Option<MftSummary> = None;
+    #[cfg(not(windows))]
+    let mft: Option<MftSummary> = None;
+    #[cfg(windows)]
+    let mut usn: Option<(u64, i64, i64, u64)> = None;
+    #[cfg(not(windows))]
+    let usn: Option<(u64, i64, i64, u64)> = None;
+    #[cfg(windows)]
+    let mut engine_error: Option<String> = None;
+    #[cfg(not(windows))]
+    let engine_error: Option<String> = Some(
+        "NTFS MFT engine is Windows-only; the portable recursive scanner will be used".to_string(),
+    );
+
     #[cfg(windows)]
     {
-        if let Ok((id, _serial)) = scan::ntfs::volume::resolve_file_id(&target) {
+        use diskx::scan::ntfs::volume::{resolve_file_id, volume_root_for, VolumeHandle};
+        if let Ok((id, _serial)) = resolve_file_id(&target) {
             file_id = Some(id);
         }
-        if !vinfo.drive.is_empty() && vinfo.filesystem.eq_ignore_ascii_case("NTFS") {
-            match scan::ntfs::volume::VolumeHandle::open(&vinfo.drive, vinfo.bytes_per_sector) {
-                Ok(vol) => {
-                    match vol.ntfs_data() {
-                        Ok(d) => ntfs_data = Some(d),
-                        Err(e) => engine_error = Some(e.to_string()),
+        let root = volume_root_for(&target).unwrap_or_default();
+        if !stats.name.is_empty() && stats.filesystem.eq_ignore_ascii_case("NTFS") {
+            match VolumeHandle::open(&stats.name, stats.bytes_per_sector) {
+                Ok(vol) => match vol.ntfs_data() {
+                    Ok(d) => {
+                        mft = Some(MftSummary {
+                            records: if d.bytes_per_file_record_segment > 0 {
+                                d.mft_valid_data_length.max(0) as u64
+                                    / d.bytes_per_file_record_segment as u64
+                            } else {
+                                0
+                            },
+                            record_size: d.bytes_per_file_record_segment,
+                            valid_bytes: d.mft_valid_data_length.max(0) as u64,
+                            start_lcn: d.mft_start_lcn,
+                        });
+                        if let Some(u) = vol.query_usn_journal() {
+                            usn = Some((u.journal_id, u.first_usn, u.next_usn, u.maximum_size));
+                        }
                     }
-                    usn = vol.query_usn_journal();
-                }
+                    Err(e) => engine_error = Some(e.to_string()),
+                },
                 Err(e) => engine_error = Some(e.to_string()),
             }
-        } else if !vinfo.filesystem.is_empty() {
-            engine_error = Some(format!("volume filesystem is {}", vinfo.filesystem));
+        } else if !stats.filesystem.is_empty() {
+            engine_error = Some(format!("volume filesystem is {}", stats.filesystem));
+        } else if root.is_empty() {
+            engine_error = Some("cannot determine volume root".into());
         }
     }
-    let mft_available = ntfs_data.is_some();
+    let mft_available = mft.is_some();
     if c.json {
         let v = json!({
             "schema": output::SCHEMA,
@@ -346,29 +379,26 @@ fn cmd_info(c: InfoCmd) -> Result<(), String> {
             "is_directory": target.is_dir(),
             "file_id": file_id,
             "volume": {
-                "root": root,
-                "name": vinfo.drive,
-                "filesystem": vinfo.filesystem,
-                "serial": vinfo.serial,
-                "total_bytes": vinfo.total_bytes,
-                "free_bytes": vinfo.free_bytes,
-                "bytes_per_cluster": vinfo.bytes_per_cluster,
-                "bytes_per_sector": vinfo.bytes_per_sector,
+                "root": stats.name,
+                "name": stats.name,
+                "filesystem": stats.filesystem,
+                "serial": stats.serial,
+                "total_bytes": stats.total_bytes,
+                "free_bytes": stats.free_bytes,
+                "bytes_per_cluster": stats.bytes_per_cluster,
+                "bytes_per_sector": stats.bytes_per_sector,
             },
-            "ntfs": ntfs_data.map(|d| json!({
-                "volume_serial": d.volume_serial_number,
-                "total_clusters": d.total_clusters,
-                "free_clusters": d.free_clusters,
-                "mft_valid_data_length": d.mft_valid_data_length,
-                "mft_start_lcn": d.mft_start_lcn,
-                "bytes_per_file_record_segment": d.bytes_per_file_record_segment,
-                "mft_record_count": if d.bytes_per_file_record_segment > 0 { d.mft_valid_data_length / d.bytes_per_file_record_segment as i64 } else { 0 },
+            "ntfs": mft.as_ref().map(|m| json!({
+                "mft_valid_data_length": m.valid_bytes,
+                "mft_start_lcn": m.start_lcn,
+                "bytes_per_file_record_segment": m.record_size,
+                "mft_record_count": m.records,
             })),
-            "usn_journal": usn.map(|u| json!({
-                "journal_id": u.journal_id,
-                "first_usn": u.first_usn,
-                "next_usn": u.next_usn,
-                "maximum_size": u.maximum_size,
+            "usn_journal": usn.map(|(id, first, next, max)| json!({
+                "journal_id": id,
+                "first_usn": first,
+                "next_usn": next,
+                "maximum_size": max,
             })),
             "mft_engine_available": mft_available,
             "mft_engine_error": engine_error,
@@ -395,20 +425,22 @@ fn cmd_info(c: InfoCmd) -> Result<(), String> {
     if let Some(id) = file_id {
         kv("File ID (MFT record)", format!("{}", id));
     }
-    if !vinfo.drive.is_empty() {
+    if !stats.name.is_empty() || !stats.filesystem.is_empty() {
         kv(
             "Volume",
-            format!("{}  {}", pal.bold(&vinfo.drive), vinfo.filesystem),
+            format!("{}  {}", pal.bold(&stats.name), stats.filesystem),
         );
-        kv("Serial", format!("{:08X}", vinfo.serial));
-        if vinfo.total_bytes > 0 {
+        if stats.serial != 0 {
+            kv("Serial", format!("{:08X}", stats.serial));
+        }
+        if stats.total_bytes > 0 {
             kv(
                 "Capacity",
                 format!(
                     "{} total  ·  {} used  ·  {} free",
-                    human_size(vinfo.total_bytes),
-                    human_size(vinfo.total_bytes.saturating_sub(vinfo.free_bytes)),
-                    human_size(vinfo.free_bytes)
+                    human_size(stats.total_bytes),
+                    human_size(stats.total_bytes.saturating_sub(stats.free_bytes)),
+                    human_size(stats.free_bytes)
                 ),
             );
         }
@@ -416,32 +448,29 @@ fn cmd_info(c: InfoCmd) -> Result<(), String> {
             "Geometry",
             format!(
                 "{} bytes/cluster  ·  {} bytes/sector",
-                vinfo.bytes_per_cluster, vinfo.bytes_per_sector
+                stats.bytes_per_cluster, stats.bytes_per_sector
             ),
         );
     }
-    if let Some(d) = ntfs_data {
+    if let Some(m) = &mft {
         kv(
             "MFT",
             format!(
                 "{} records ({} bytes each)  ·  valid data {}  ·  start LCN {}",
-                format::human_count(
-                    (d.mft_valid_data_length / d.bytes_per_file_record_segment.max(1) as i64)
-                        as u64
-                ),
-                d.bytes_per_file_record_segment,
-                human_size(d.mft_valid_data_length.max(0) as u64),
-                d.mft_start_lcn
+                format::human_count(m.records),
+                m.record_size,
+                human_size(m.valid_bytes),
+                m.start_lcn
             ),
         );
     }
-    match (&usn, mft_available) {
-        (Some(u), _) => kv(
+    if let Some((id, _, next, _)) = usn {
+        kv(
             "USN journal",
-            format!("id {:016X}  ·  next USN {}", u.journal_id, u.next_usn),
-        ),
-        (None, true) => kv("USN journal", "not available".to_string()),
-        _ => {}
+            format!("id {:016X}  ·  next USN {}", id, next),
+        );
+    } else if mft_available {
+        kv("USN journal", "not available".to_string());
     }
     if mft_available {
         kv(
@@ -455,12 +484,18 @@ fn cmd_info(c: InfoCmd) -> Result<(), String> {
             "MFT engine",
             pal.yellow(&format!(
                 "unavailable — {}",
-                engine_error.unwrap_or_else(|| "unknown reason".into())
+                engine_error_message(engine_error)
             )),
         );
+        #[cfg(windows)]
         println!(
             "  {}",
             pal.gray("  The portable recursive scanner will be used as a fallback. Run elevated for MFT speed.")
+        );
+        #[cfg(not(windows))]
+        println!(
+            "  {}",
+            pal.gray("  The portable recursive scanner is used on this platform.")
         );
     }
     println!();

@@ -264,15 +264,9 @@ impl App {
         let idx = self.selected_entry().unwrap_or(self.cwd);
         let abs = self.res.abs_path(idx);
         let is_dir = self.res.entries[idx as usize].is_dir();
-        let result = if is_dir {
-            Command::new("explorer").arg(&abs).spawn()
-        } else {
-            let arg = format!("/select,{}", abs.display());
-            Command::new("explorer").arg(arg).spawn()
-        };
-        match result {
-            Ok(_) => self.set_status(format!("Opened in Explorer: {}", abs.display())),
-            Err(e) => self.set_status(format!("Could not open Explorer: {}", e)),
+        match reveal_in_file_manager(&abs, is_dir) {
+            Ok(_) => self.set_status(format!("Opened in file manager: {}", abs.display())),
+            Err(e) => self.set_status(format!("Could not open file manager: {}", e)),
         }
     }
 
@@ -599,12 +593,7 @@ impl App {
     }
 
     fn draw_explorer(&mut self, f: &mut Frame, area: Rect) {
-        let cwd_path = if self.cwd == 0 {
-            self.res.meta.target.clone()
-        } else {
-            let rel = self.res.rel_path(self.cwd);
-            format!("{}\\{}", self.res.meta.target.trim_end_matches('\\'), rel)
-        };
+        let cwd_path = self.res.abs_path(self.cwd).to_string_lossy().to_string();
         let title = format!(
             " {}  ·  {} items  ·  sort: {} ",
             truncate(&cwd_path, area.width.saturating_sub(40) as usize),
@@ -803,12 +792,7 @@ impl App {
     }
 
     fn draw_treemap(&mut self, f: &mut Frame, area: Rect) {
-        let cwd_path = if self.cwd == 0 {
-            self.res.meta.target.clone()
-        } else {
-            let rel = self.res.rel_path(self.cwd);
-            format!("{}\\{}", self.res.meta.target.trim_end_matches('\\'), rel)
-        };
+        let cwd_path = self.res.abs_path(self.cwd).to_string_lossy().to_string();
         let title = format!(
             " Treemap  ·  {}  ·  {} blocks  ·  ↑↓ select, Enter open ",
             truncate(&cwd_path, area.width.saturating_sub(48) as usize),
@@ -1144,7 +1128,7 @@ impl App {
                 "Jump directly to Explorer / Treemap / Largest / Extensions",
             ),
             ("m", "Show metadata for the selected entry"),
-            ("o", "Open selected item in Windows Explorer"),
+            ("o", "Open selected item in the system file manager"),
             ("r", "Rescan the target directory"),
             ("?", "Toggle this help"),
             ("q / Ctrl+C", "Quit"),
@@ -1216,7 +1200,7 @@ impl App {
             ))
         } else {
             Line::from(Span::styled(
-                " ↑↓ move · Enter open · Backspace up · s sort · / search · f ext · c clear · Tab view · m info · o explorer · r rescan · ? help · q quit",
+                " ↑↓ move · Enter open · Backspace up · s sort · / search · f ext · c clear · Tab view · m info · o open · r rescan · ? help · q quit",
                 Style::default().fg(Color::DarkGray),
             ))
         };
@@ -1296,8 +1280,16 @@ impl App {
         kv("Modified (UTC)", format_filetime(e.modified));
         kv("Created (UTC)", format_filetime(e.created));
         kv("Attributes", attribute_string(e.flags));
+        let id_label = if matches!(
+            self.res.meta.source,
+            ScanSource::NtfsMft | ScanSource::Cache
+        ) {
+            "MFT record"
+        } else {
+            "Entry ID"
+        };
         kv(
-            "MFT record",
+            id_label,
             format!(
                 "{}{}",
                 e.record,
@@ -1309,6 +1301,40 @@ impl App {
         }
         f.render_widget(Clear, rect);
         f.render_widget(Paragraph::new(Text::from(lines)).block(block), rect);
+    }
+}
+
+/// Reveal a path in the platform's file manager.
+fn reveal_in_file_manager(abs: &std::path::Path, is_dir: bool) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        if is_dir {
+            Command::new("explorer").arg(abs).spawn().map(|_| ())
+        } else {
+            Command::new("explorer")
+                .arg(format!("/select,{}", abs.display()))
+                .spawn()
+                .map(|_| ())
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if is_dir {
+            Command::new("open").arg(abs).spawn().map(|_| ())
+        } else {
+            Command::new("open").arg("-R").arg(abs).spawn().map(|_| ())
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let target = if is_dir {
+            abs.to_path_buf()
+        } else {
+            abs.parent()
+                .map(|p| p.to_path_buf())
+                .unwrap_or_else(|| abs.to_path_buf())
+        };
+        Command::new("xdg-open").arg(target).spawn().map(|_| ())
     }
 }
 

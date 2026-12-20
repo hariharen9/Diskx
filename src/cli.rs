@@ -88,8 +88,8 @@ impl From<ColorArg> for ColorMode {
 pub struct ScanArgs {
     /// Directory to analyse (default: current directory)
     pub path: Option<PathBuf>,
-    /// Analyse an entire volume, e.g. C:
-    #[arg(long, value_name = "DRIVE", conflicts_with = "path")]
+    /// Analyse an entire volume: a drive like C: on Windows, or a mount path like / on Unix
+    #[arg(long, value_name = "VOLUME", conflicts_with = "path")]
     pub volume: Option<String>,
     /// Scanner engine: auto, ntfs (require MFT), portable
     #[arg(long, value_enum, default_value_t = EngineArg::Auto)]

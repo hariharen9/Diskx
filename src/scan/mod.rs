@@ -1,6 +1,5 @@
 //! Scanner orchestration: engine selection, path normalisation, fallback.
 
-#[cfg(windows)]
 pub mod ntfs;
 pub mod portable;
 
@@ -62,27 +61,48 @@ pub fn display_path(p: &Path) -> String {
     }
 }
 
-/// Parse a `--volume` argument like "C:", "c", "C:\" into "C:\".
+/// Parse a `--volume` argument. On Windows: "C:", "c", "C:\" → "C:\".
+/// On Unix: an absolute mount path such as "/" or "/mnt/data".
 pub fn volume_path(arg: &str) -> Result<PathBuf, ScanError> {
     let t = arg.trim();
-    let bytes = t.as_bytes();
-    let is_drive_letter = bytes.len() == 1 && bytes[0].is_ascii_alphabetic();
-    let has_colon = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
-    if !is_drive_letter && !has_colon {
-        return Err(ScanError::Message(format!(
-            "invalid volume '{}': expected a drive letter such as C:",
-            arg
-        )));
+    #[cfg(windows)]
+    {
+        let bytes = t.as_bytes();
+        let is_drive_letter = bytes.len() == 1 && bytes[0].is_ascii_alphabetic();
+        let has_colon = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
+        if !is_drive_letter && !has_colon {
+            return Err(ScanError::Message(format!(
+                "invalid volume '{}': expected a drive letter such as C:",
+                arg
+            )));
+        }
+        let letter = bytes[0] as char;
+        let rest = if bytes.len() >= 2 { &t[2..] } else { "" };
+        if !rest.is_empty() && rest != "\\" && rest != "/" {
+            return Err(ScanError::Message(format!(
+                "invalid volume '{}': expected a drive letter such as C:",
+                arg
+            )));
+        }
+        Ok(PathBuf::from(format!("{}:\\", letter.to_ascii_uppercase())))
     }
-    let letter = bytes[0] as char;
-    let rest = if bytes.len() >= 2 { &t[2..] } else { "" };
-    if !rest.is_empty() && rest != "\\" && rest != "/" {
-        return Err(ScanError::Message(format!(
-            "invalid volume '{}': expected a drive letter such as C:",
-            arg
-        )));
+    #[cfg(unix)]
+    {
+        if t.is_empty() || !t.starts_with('/') {
+            return Err(ScanError::Message(format!(
+                "invalid volume '{}': expected an absolute mount path such as /",
+                arg
+            )));
+        }
+        Ok(normalize_path(Path::new(t)))
     }
-    Ok(PathBuf::from(format!("{}:\\", letter.to_ascii_uppercase())))
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = t;
+        Err(ScanError::Unsupported(
+            "volume analysis is not supported on this platform".into(),
+        ))
+    }
 }
 
 pub fn scan_path(

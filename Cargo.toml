@@ -1,12 +1,11 @@
 [package]
 name = "diskx"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 authors = ["hariharen9"]
 description = "High-performance filesystem intelligence CLI (NTFS MFT powered)"
 license = "MIT"
 repository = "https://github.com/hariharen9/Diskx"
-homepage = "https://github.com/hariharen9/Diskx"
 readme = "README.md"
 keywords = ["disk", "ntfs", "mft", "cli", "tui"]
 categories = ["command-line-utilities", "filesystem"]
@@ -17,13 +16,15 @@ path = "src/main.rs"
 
 [dependencies]
 clap = { version = "4.5", features = ["derive"] }
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rayon = "1.10"
 blake3 = "1.5"
 ratatui = "0.29"
 crossterm = "0.28"
 terminal_size = "0.4"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [

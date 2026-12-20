@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
+### Added
+
+- **macOS and Linux support** via the portable engine (Windows remains the primary platform with the NTFS MFT engine):
+  - Unix allocated sizes from `statvfs`/`stat` block counts (sparse-aware, no longer estimated).
+  - Hard-link detection on Unix by `(device, inode)` with unique vs. apparent allocation accounting.
+  - Unix volume/filesystem detection (`statvfs`, filesystem type from common magic values / `statfs` on macOS).
+  - `--volume` accepts absolute mount paths (e.g. `/`) on Unix.
+  - TUI `o` key reveals items in Explorer (Windows), Finder (macOS), or `xdg-open` (Linux).
+  - `install.sh` one-line installer (`curl | sh`) for Linux x86_64/aarch64 and macOS x86_64/arm64.
+  - Release workflow now builds and publishes Windows, Linux (x86_64/aarch64) and macOS (x86_64/arm64) binaries; CI runs on Windows, Linux and macOS.
+  - Cache directory uses `$XDG_CACHE_HOME/diskx` / `~/.cache/diskx` on Unix.
+  - MFT parser and cache tests now run on all platforms (the parser is pure Rust; only raw volume access is Windows-only).
+
+### Changed
+
+- Removed unused direct `serde` dependency (only `serde_json` is used).
+- Windows-only dependencies (`windows-sys`) are target-gated; Unix adds `libc` for `statvfs`/`statfs`/`stat` metadata.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added
