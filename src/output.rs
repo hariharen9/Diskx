@@ -1,0 +1,1170 @@
+//! Human-readable reports, JSON and CSV output.
+
+use crate::analysis::*;
+use crate::format::*;
+use crate::model::*;
+use serde_json::{json, Value};
+use std::fs::File;
+use std::io::{self, BufWriter, Write};
+use std::path::Path;
+
+pub const SCHEMA: &str = "diskx/v1";
+
+fn round2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
+}
+
+fn paint(pal: &Palette, code: &str, s: &str) -> String {
+    if pal.enabled && !code.is_empty() {
+        format!("\x1b[{}m{}\x1b[0m", code, s)
+    } else {
+        s.to_string()
+    }
+}
+
+pub struct TableCol {
+    pub title: &'static str,
+    pub right: bool,
+    pub color: &'static str,
+}
+
+fn print_table(pal: &Palette, cols: &[TableCol], rows: &[Vec<String>]) {
+    let mut widths: Vec<usize> = cols.iter().map(|c| display_width(c.title)).collect();
+    for row in rows {
+        for (i, cell) in row.iter().enumerate() {
+            if i < widths.len() {
+                widths[i] = widths[i].max(display_width(cell));
+            }
+        }
+    }
+    let indent = "  ";
+    let mut header = String::from(indent);
+    for (i, c) in cols.iter().enumerate() {
+        header.push_str(&pad(c.title, widths[i], c.right));
+        if i + 1 < cols.len() {
+            header.push_str("  ");
+        }
+    }
+    println!("{}", paint(pal, "1;36", &header));
+    let total_w: usize = widths.iter().sum::<usize>() + 2 * cols.len().saturating_sub(1);
+    println!("{}{}", indent, paint(pal, "2", &"─".repeat(total_w.min(term_width().saturating_sub(4)))));
+    for row in rows {
+        let mut line = String::from(indent);
+        for (i, c) in cols.iter().enumerate() {
+            let cell = row.get(i).map(|s| s.as_str()).unwrap_or("");
+            line.push_str(&paint(pal, c.color, &pad(cell, widths[i], c.right)));
+            if i + 1 < cols.len() {
+                line.push_str("  ");
+            }
+        }
+        println!("{}", line);
+    }
+}
+
+fn section(pal: &Palette, title: &str) {
+    println!();
+    println!("  {}", pal.header(title));
+}
+
+// ---------------------------------------------------------------------------
+// JSON helpers
+// ---------------------------------------------------------------------------
+
+pub fn meta_json(res: &ScanResult) -> Value {
+    let m = &res.meta;
+    json!({
+        "target": m.target,
+        "is_volume": m.is_volume,
+        "engine": m.source.json_name(),
+        "engine_label": m.source.label(),
+        "duration_ms": m.duration_ms,
+        "volume": {
+            "name": m.volume,
+            "serial": m.volume_serial,
+            "filesystem": m.filesystem,
+            "total_bytes": m.total_bytes,
+            "free_bytes": m.free_bytes,
+            "bytes_per_cluster": m.bytes_per_cluster,
+            "bytes_per_sector": m.bytes_per_sector,
+        },
+        "cache": {
+            "used": m.cache_used,
+            "age_seconds": m.cache_age_secs,
+        },
+        "warnings": m.warnings,
+    })
+}
+
+fn file_json(res: &ScanResult, row: &FileRow) -> Value {
+    let abs = res.abs_path(row.idx);
+    json!({
+        "name": row.name,
+        "path": row.path,
+        "absolute_path": abs.to_string_lossy(),
+        "logical_bytes": row.logical,
+        "allocated_bytes": row.allocated,
+        "modified": format_filetime(row.modified),
+        "modified_unix": filetime_to_unix(row.modified),
+        "extension": row.ext,
+    })
+}
+
+fn dir_json(res: &ScanResult, row: &DirRow) -> Value {
+    let total = res.total_logical().max(1);
+    json!({
+        "name": row.name,
+        "path": row.path,
+        "depth": row.depth,
+        "logical_bytes": row.logical,
+        "allocated_bytes": row.allocated,
+        "files": row.files,
+        "directories": row.dirs,
+        "percent_of_total": round2(pct(row.logical, total)),
+    })
+}
+
+fn ext_json(res: &ScanResult, row: &ExtRow) -> Value {
+    let total = res.total_logical().max(1);
+    json!({
+        "extension": row.ext,
+        "files": row.files,
+        "logical_bytes": row.logical,
+        "allocated_bytes": row.allocated,
+        "percent_of_total": round2(pct(row.logical, total)),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Summary
+// ---------------------------------------------------------------------------
+
+pub fn summary_json(res: &ScanResult, top: usize, filter: Option<&str>, sort: SortKey) -> Value {
+    let dirs = largest_dirs(res, top, sort, Some(1));
+    let files = largest_files(res, top, sort, filter);
+    let exts = extension_stats(res, filter);
+    let mut j = json!({
+        "schema": SCHEMA,
+        "command": "scan",
+        "meta": meta_json(res),
+        "filter": filter,
+        "sort": format!("{:?}", sort).to_lowercase(),
+        "sizes": {
+            "logical_bytes": res.total_logical(),
+            "allocated_bytes": res.total_allocated(),
+            "unique_allocated_bytes": res.unique_allocated,
+            "allocated_estimated": res.meta.allocated_estimated,
+        },
+        "counts": {
+            "files": res.file_count(),
+            "unique_files": res.unique_files,
+            "directories": res.dir_count(),
+            "hard_links": res.meta.hard_links,
+            "reparse_points": res.meta.reparse_points,
+            "errors": res.meta.skipped_errors,
+        },
+        "largest_directories": dirs.iter().map(|d| dir_json(res, d)).collect::<Vec<_>>(),
+        "largest_files": files.iter().map(|f| file_json(res, f)).collect::<Vec<_>>(),
+        "extensions": exts.iter().take(top).map(|e| ext_json(res, e)).collect::<Vec<_>>(),
+    });
+    if let Some(f) = filter {
+        let (fc, fl, fa) = filtered_totals(res, f);
+        j["filtered"] = json!({
+            "pattern": f,
+            "files": fc,
+            "logical_bytes": fl,
+            "allocated_bytes": fa,
+        });
+    }
+    j
+}
+
+pub fn print_summary(
+    res: &ScanResult,
+    pal: &Palette,
+    top: usize,
+    filter: Option<&str>,
+    sort: SortKey,
+) {
+    let m = &res.meta;
+    let w = term_width();
+    println!();
+    println!("  {}", pal.header("DiskX  ·  FILESYSTEM ANALYSIS"));
+    println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
+
+    let kv = |label: &str, value: String| {
+        println!("  {}  {}", pal.gray(&pad(label, 15, false)), value);
+    };
+    kv("Path", pal.bold(&m.target));
+    let engine_detail = match m.source {
+        ScanSource::NtfsMft => "direct $MFT parse · logical + allocated sizes".to_string(),
+        ScanSource::Portable => {
+            if m.allocated_estimated {
+                "recursive scan · allocated sizes estimated".to_string()
+            } else {
+                "recursive scan".to_string()
+            }
+        }
+        ScanSource::Cache => format!(
+            "validated cache hit · age {}",
+            m.cache_age_secs
+                .map(|s| format!("{}s", s))
+                .unwrap_or_else(|| "?".into())
+        ),
+    };
+    kv(
+        "Engine",
+        format!("{}  {}", pal.cyan(m.source.label()), pal.gray(&engine_detail)),
+    );
+    if m.total_bytes > 0 {
+        let used = m.total_bytes.saturating_sub(m.free_bytes);
+        kv(
+            "Volume",
+            format!(
+                "{}  {}  ·  {} used / {} total  ·  {} free",
+                pal.bold(&m.volume),
+                m.filesystem,
+                human_size(used),
+                human_size(m.total_bytes),
+                human_size(m.free_bytes)
+            ),
+        );
+    }
+    kv(
+        "Total size",
+        format!("{}  {}", pal.green(&human_size(res.total_logical())), pal.gray("logical")),
+    );
+    let alloc_note = if m.allocated_estimated {
+        pal.yellow("  (estimated)")
+    } else {
+        String::new()
+    };
+    let alloc_str = if res.unique_allocated != res.total_allocated() {
+        format!(
+            "{} unique  ·  {} apparent (hard links){}",
+            human_size(res.unique_allocated),
+            human_size(res.total_allocated()),
+            alloc_note
+        )
+    } else {
+        format!("{}{}", human_size(res.total_allocated()), alloc_note)
+    };
+    kv("Allocated", pal.green(&alloc_str));
+    let files_str = if res.unique_files != res.file_count() {
+        format!(
+            "{}  ({} unique, {} hard link entries)",
+            human_count(res.file_count()),
+            human_count(res.unique_files),
+            human_count(res.meta.hard_links)
+        )
+    } else {
+        human_count(res.file_count())
+    };
+    kv(
+        "Files",
+        format!(
+            "{}    {}  {}",
+            files_str,
+            pal.gray("Directories"),
+            human_count(res.dir_count())
+        ),
+    );
+    let secs = m.duration_ms as f64 / 1000.0;
+    let rate = if secs > 0.0 {
+        format!("  ·  {} files/s", human_count((res.file_count() as f64 / secs) as u64))
+    } else {
+        String::new()
+    };
+    kv(
+        "Scan time",
+        format!("{}{}", format_duration_ms(m.duration_ms), pal.gray(&rate)),
+    );
+    let mut notes: Vec<String> = Vec::new();
+    if m.source != ScanSource::Portable && m.hard_links > 0 {
+        notes.push(format!("{} hard links", human_count(m.hard_links)));
+    }
+    if m.reparse_points > 0 {
+        notes.push(format!("{} reparse points", human_count(m.reparse_points)));
+    }
+    if m.skipped_errors > 0 {
+        notes.push(format!("{} unreadable entries", human_count(m.skipped_errors)));
+    }
+    if !notes.is_empty() {
+        kv("Notes", notes.join("  ·  "));
+    }
+    for wmsg in &m.warnings {
+        println!("  {} {}", pal.yellow("!"), pal.yellow(wmsg));
+    }
+    if let Some(f) = filter {
+        let (fc, fl, fa) = filtered_totals(res, f);
+        println!(
+            "  {} {}",
+            pal.yellow("Filter"),
+            format!(
+                "\"{}\" matches {} files, {} logical, {} allocated (file listings filtered; totals above are full scan)",
+                f,
+                human_count(fc),
+                human_size(fl),
+                human_size(fa)
+            )
+        );
+    }
+    println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
+
+    // Largest directories (depth 1)
+    let dirs = largest_dirs(res, top, sort, Some(1));
+    section(pal, "LARGEST DIRECTORIES");
+    if dirs.is_empty() {
+        println!("  {}", pal.gray("(no subdirectories)"));
+    } else {
+        let total = res.total_logical().max(1);
+        let bar_w = 18usize.min(w / 5);
+        let rows: Vec<Vec<String>> = dirs
+            .iter()
+            .map(|d| {
+                let p = pct(d.logical, total);
+                vec![
+                    truncate(&d.name, 34),
+                    human_size(d.logical),
+                    format!("{:>5.1}%", p),
+                    make_bar(d.logical, total, bar_w),
+                    human_count(d.files as u64),
+                ]
+            })
+            .collect();
+        print_table(
+            pal,
+            &[
+                TableCol { title: "DIRECTORY", right: false, color: "36" },
+                TableCol { title: "SIZE", right: true, color: "32" },
+                TableCol { title: "SHARE", right: true, color: "0" },
+                TableCol { title: "", right: false, color: "33" },
+                TableCol { title: "FILES", right: true, color: "0" },
+            ],
+            &rows,
+        );
+    }
+
+    // Largest files
+    let files = largest_files(res, top, sort, filter);
+    section(pal, "LARGEST FILES");
+    if files.is_empty() {
+        println!("  {}", pal.gray("(no files)"));
+    } else {
+        let name_w = w.saturating_sub(58).clamp(20, 70);
+        let rows: Vec<Vec<String>> = files
+            .iter()
+            .map(|f| {
+                let path = if f.path.is_empty() { f.name.clone() } else { f.path.clone() };
+                vec![
+                    human_size(f.logical),
+                    human_size(f.allocated),
+                    format_filetime(f.modified),
+                    truncate(&path, name_w),
+                ]
+            })
+            .collect();
+        print_table(
+            pal,
+            &[
+                TableCol { title: "SIZE", right: true, color: "32" },
+                TableCol { title: "ALLOCATED", right: true, color: "0" },
+                TableCol { title: "MODIFIED (UTC)", right: false, color: "2" },
+                TableCol { title: "PATH", right: false, color: "36" },
+            ],
+            &rows,
+        );
+    }
+
+    // Extensions
+    let exts = extension_stats(res, filter);
+    section(pal, "EXTENSIONS");
+    if exts.is_empty() {
+        println!("  {}", pal.gray("(no files)"));
+    } else {
+        let total = res.total_logical().max(1);
+        let bar_w = 18usize.min(w / 5);
+        let rows: Vec<Vec<String>> = exts
+            .iter()
+            .take(top.min(12))
+            .map(|e| {
+                let p = pct(e.logical, total);
+                vec![
+                    e.ext.clone(),
+                    human_count(e.files),
+                    human_size(e.logical),
+                    format!("{:>5.1}%", p),
+                    make_bar(e.logical, total, bar_w),
+                ]
+            })
+            .collect();
+        print_table(
+            pal,
+            &[
+                TableCol { title: "EXTENSION", right: false, color: "36" },
+                TableCol { title: "FILES", right: true, color: "0" },
+                TableCol { title: "SIZE", right: true, color: "32" },
+                TableCol { title: "SHARE", right: true, color: "0" },
+                TableCol { title: "", right: false, color: "33" },
+            ],
+            &rows,
+        );
+        if exts.len() > 12 {
+            println!("  {}", pal.gray(&format!("… and {} more extensions", exts.len() - 12)));
+        }
+    }
+    println!();
+    println!(
+        "  {}",
+        pal.gray("Explore interactively: diskx explore  ·  More commands: diskx --help")
+    );
+    println!();
+}
+
+// ---------------------------------------------------------------------------
+// largest
+// ---------------------------------------------------------------------------
+
+pub fn largest_json(res: &ScanResult, rows: &[FileRow], sort: SortKey, filter: Option<&str>) -> Value {
+    json!({
+        "schema": SCHEMA,
+        "command": "largest",
+        "meta": meta_json(res),
+        "sort": format!("{:?}", sort).to_lowercase(),
+        "filter": filter,
+        "files": rows.iter().map(|f| file_json(res, f)).collect::<Vec<_>>(),
+    })
+}
+
+pub fn print_largest(res: &ScanResult, pal: &Palette, rows: &[FileRow], sort: SortKey) {
+    let w = term_width();
+    println!();
+    println!(
+        "  {}  {}",
+        pal.header("LARGEST FILES"),
+        pal.gray(&format!("· {} · {}", res.meta.target, format!("{:?}", sort).to_lowercase()))
+    );
+    println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
+    if rows.is_empty() {
+        println!("  {}", pal.gray("(no matching files)"));
+        return;
+    }
+    let name_w = w.saturating_sub(62).clamp(20, 70);
+    let table: Vec<Vec<String>> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            let path = if f.path.is_empty() { f.name.clone() } else { f.path.clone() };
+            vec![
+                format!("{}", i + 1),
+                human_size(f.logical),
+                human_size(f.allocated),
+                format_filetime(f.modified),
+                truncate(&path, name_w),
+            ]
+        })
+        .collect();
+    print_table(
+        pal,
+        &[
+            TableCol { title: "#", right: true, color: "2" },
+            TableCol { title: "SIZE", right: true, color: "32" },
+            TableCol { title: "ALLOCATED", right: true, color: "0" },
+            TableCol { title: "MODIFIED (UTC)", right: false, color: "2" },
+            TableCol { title: "PATH", right: false, color: "36" },
+        ],
+        &table,
+    );
+    let sum: u64 = rows.iter().map(|r| r.logical).sum();
+    println!();
+    println!(
+        "  {}",
+        pal.gray(&format!(
+            "{} files shown · {} logical total ({} of scan)",
+            rows.len(),
+            human_size(sum),
+            format_args!("{:.1}%", pct(sum, res.total_logical().max(1)))
+        ))
+    );
+    println!();
+}
+
+// ---------------------------------------------------------------------------
+// folders
+// ---------------------------------------------------------------------------
+
+pub fn folders_json(res: &ScanResult, rows: &[DirRow], depth: Option<usize>, sort: SortKey) -> Value {
+    json!({
+        "schema": SCHEMA,
+        "command": "folders",
+        "meta": meta_json(res),
+        "depth": depth,
+        "sort": format!("{:?}", sort).to_lowercase(),
+        "directories": rows.iter().map(|d| dir_json(res, d)).collect::<Vec<_>>(),
+    })
+}
+
+pub fn print_folders(res: &ScanResult, pal: &Palette, rows: &[DirRow], depth: Option<usize>, sort: SortKey) {
+    let w = term_width();
+    println!();
+    let subtitle = match depth {
+        Some(d) => format!("· depth ≤ {} · {}", d, format!("{:?}", sort).to_lowercase()),
+        None => format!("· all depths · {}", format!("{:?}", sort).to_lowercase()),
+    };
+    println!(
+        "  {}  {}",
+        pal.header("LARGEST DIRECTORIES"),
+        pal.gray(&format!("· {} {}", res.meta.target, subtitle))
+    );
+    println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
+    if rows.is_empty() {
+        println!("  {}", pal.gray("(no directories)"));
+        return;
+    }
+    let total = res.total_logical().max(1);
+    let bar_w = 16usize.min(w / 6);
+    let name_w = w.saturating_sub(66).clamp(24, 80);
+    let table: Vec<Vec<String>> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, d)| {
+            let p = pct(d.logical, total);
+            vec![
+                format!("{}", i + 1),
+                human_size(d.logical),
+                human_size(d.allocated),
+                format!("{:>5.1}%", p),
+                make_bar(d.logical, total, bar_w),
+                human_count(d.files as u64),
+                truncate(&d.path, name_w),
+            ]
+        })
+        .collect();
+    print_table(
+        pal,
+        &[
+            TableCol { title: "#", right: true, color: "2" },
+            TableCol { title: "SIZE", right: true, color: "32" },
+            TableCol { title: "ALLOCATED", right: true, color: "0" },
+            TableCol { title: "SHARE", right: true, color: "0" },
+            TableCol { title: "", right: false, color: "33" },
+            TableCol { title: "FILES", right: true, color: "0" },
+            TableCol { title: "PATH", right: false, color: "36" },
+        ],
+        &table,
+    );
+    println!();
+}
+
+// ---------------------------------------------------------------------------
+// extensions
+// ---------------------------------------------------------------------------
+
+pub fn extensions_json(res: &ScanResult, rows: &[ExtRow], filter: Option<&str>) -> Value {
+    json!({
+        "schema": SCHEMA,
+        "command": "extensions",
+        "meta": meta_json(res),
+        "filter": filter,
+        "extensions": rows.iter().map(|e| ext_json(res, e)).collect::<Vec<_>>(),
+    })
+}
+
+pub fn print_extensions(res: &ScanResult, pal: &Palette, rows: &[ExtRow], filter: Option<&str>) {
+    let w = term_width();
+    println!();
+    println!(
+        "  {}  {}",
+        pal.header("EXTENSION BREAKDOWN"),
+        pal.gray(&format!("· {}", res.meta.target))
+    );
+    if let Some(f) = filter {
+        println!("  {} {}", pal.yellow("Filter:"), f);
+    }
+    println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
+    if rows.is_empty() {
+        println!("  {}", pal.gray("(no matching files)"));
+        return;
+    }
+    let total = res.total_logical().max(1);
+    let bar_w = 20usize.min(w / 5);
+    let table: Vec<Vec<String>> = rows
+        .iter()
+        .map(|e| {
+            let p = pct(e.logical, total);
+            vec![
+                e.ext.clone(),
+                human_count(e.files),
+                human_size(e.logical),
+                human_size(e.allocated),
+                format!("{:>5.1}%", p),
+                make_bar(e.logical, total, bar_w),
+            ]
+        })
+        .collect();
+    print_table(
+        pal,
+        &[
+            TableCol { title: "EXTENSION", right: false, color: "36" },
+            TableCol { title: "FILES", right: true, color: "0" },
+            TableCol { title: "SIZE", right: true, color: "32" },
+            TableCol { title: "ALLOCATED", right: true, color: "0" },
+            TableCol { title: "SHARE", right: true, color: "0" },
+            TableCol { title: "", right: false, color: "33" },
+        ],
+        &table,
+    );
+    println!();
+}
+
+// ---------------------------------------------------------------------------
+// duplicates
+// ---------------------------------------------------------------------------
+
+pub fn duplicates_json(res: &ScanResult, rep: &DupReport, min_size: u64, filter: Option<&str>) -> Value {
+    json!({
+        "schema": SCHEMA,
+        "command": "duplicates",
+        "meta": meta_json(res),
+        "min_size": min_size,
+        "filter": filter,
+        "totals": {
+            "groups": rep.groups.len(),
+            "duplicate_files": rep.total_duplicate_files,
+            "wasted_bytes": rep.total_wasted,
+            "candidate_files": rep.candidate_files,
+            "hashed_files": rep.hashed_files,
+            "read_errors": rep.errors,
+            "hardlinks_skipped": rep.hardlinks_skipped,
+        },
+        "groups": rep.groups.iter().map(|g| json!({
+            "size": g.size,
+            "hash": g.hash,
+            "wasted_bytes": g.size * (g.files.len() as u64 - 1),
+            "files": g.files.iter().map(|f| json!({
+                "name": f.name,
+                "path": f.path,
+                "absolute_path": res.abs_path(f.idx).to_string_lossy(),
+                "modified": format_filetime(f.modified),
+                "modified_unix": filetime_to_unix(f.modified),
+            })).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+    })
+}
+
+pub fn print_duplicates(res: &ScanResult, pal: &Palette, rep: &DupReport, show_groups: usize) {
+    let w = term_width();
+    println!();
+    println!(
+        "  {}  {}",
+        pal.header("DUPLICATE FILES"),
+        pal.gray(&format!("· {}", res.meta.target))
+    );
+    println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
+    if rep.groups.is_empty() {
+        println!("  {}", pal.gray("No duplicate files found."));
+        println!(
+            "  {}",
+            pal.gray(&format!(
+                "candidates compared: {} · fully hashed: {} · read errors: {}",
+                human_count(rep.candidate_files),
+                human_count(rep.hashed_files),
+                human_count(rep.errors)
+            ))
+        );
+        println!();
+        return;
+    }
+    println!(
+        "  {} duplicate groups  ·  {} redundant files  ·  {} reclaimable",
+        pal.bold(&human_count(rep.groups.len() as u64)),
+        pal.bold(&human_count(rep.total_duplicate_files)),
+        pal.green(&human_size(rep.total_wasted))
+    );
+    println!(
+        "  {}",
+        pal.gray(&format!(
+            "candidates compared: {} · fully hashed: {} · read errors: {} · hard-link entries skipped: {}",
+            human_count(rep.candidate_files),
+            human_count(rep.hashed_files),
+            human_count(rep.errors),
+            human_count(rep.hardlinks_skipped)
+        ))
+    );
+    let name_w = w.saturating_sub(12).clamp(30, 120);
+    for (gi, g) in rep.groups.iter().take(show_groups).enumerate() {
+        println!();
+        println!(
+            "  {} {}  {}  {}  {}",
+            pal.header(&format!("Group {}", gi + 1)),
+            pal.gray("·"),
+            pal.bold(&human_size(g.size)),
+            pal.gray("each ·"),
+            pal.yellow(&format!("{} reclaimable", human_size(g.size * (g.files.len() as u64 - 1))))
+        );
+        println!(
+            "  {}",
+            pal.gray(&format!("blake3 {}  ·  {} copies", &g.hash[..16.min(g.hash.len())], g.files.len()))
+        );
+        for f in &g.files {
+            let path = if f.path.is_empty() { &f.name } else { &f.path };
+            println!(
+                "    {}  {}  {}",
+                pal.gray(&format_filetime(f.modified)),
+                pal.green(&human_size(g.size)),
+                pal.cyan(&truncate(path, name_w))
+            );
+        }
+    }
+    if rep.groups.len() > show_groups {
+        println!();
+        println!(
+            "  {}",
+            pal.gray(&format!(
+                "… and {} more groups (use --top N to show more, --json for all)",
+                rep.groups.len() - show_groups
+            ))
+        );
+    }
+    println!();
+}
+
+// ---------------------------------------------------------------------------
+// empty
+// ---------------------------------------------------------------------------
+
+pub fn empty_json(res: &ScanResult, rep: &EmptyReport) -> Value {
+    json!({
+        "schema": SCHEMA,
+        "command": "empty",
+        "meta": meta_json(res),
+        "totals": {
+            "empty_files": rep.empty_files_total,
+            "empty_directories": rep.empty_dirs_total,
+            "leaf_empty_directories": rep.leaf_empty_dirs_total,
+        },
+        "empty_files": rep.empty_files.iter().map(|f| file_json(res, f)).collect::<Vec<_>>(),
+        "empty_directories": rep.empty_dirs.iter().map(|d| dir_json(res, d)).collect::<Vec<_>>(),
+        "leaf_empty_directories": rep.leaf_empty_dirs.iter().map(|d| dir_json(res, d)).collect::<Vec<_>>(),
+    })
+}
+
+pub fn print_empty(res: &ScanResult, pal: &Palette, rep: &EmptyReport, limit: usize) {
+    let w = term_width();
+    println!();
+    println!(
+        "  {}  {}",
+        pal.header("EMPTY FILES & DIRECTORIES"),
+        pal.gray(&format!("· {}", res.meta.target))
+    );
+    println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
+    println!(
+        "  {} empty files  ·  {} empty directories ({} with no children at all)",
+        pal.bold(&human_count(rep.empty_files_total)),
+        pal.bold(&human_count(rep.empty_dirs_total)),
+        pal.bold(&human_count(rep.leaf_empty_dirs_total))
+    );
+    section(pal, "EMPTY FILES");
+    if rep.empty_files.is_empty() {
+        println!("  {}", pal.gray("(none)"));
+    } else {
+        let path_w = w.saturating_sub(30).clamp(30, 120);
+        let table: Vec<Vec<String>> = rep
+            .empty_files
+            .iter()
+            .take(limit)
+            .map(|f| {
+                let path = if f.path.is_empty() { f.name.clone() } else { f.path.clone() };
+                vec![format_filetime(f.modified), truncate(&path, path_w)]
+            })
+            .collect();
+        print_table(
+            pal,
+            &[
+                TableCol { title: "MODIFIED (UTC)", right: false, color: "2" },
+                TableCol { title: "PATH", right: false, color: "36" },
+            ],
+            &table,
+        );
+        if rep.empty_files.len() > limit {
+            println!("  {}", pal.gray(&format!("… and {} more", rep.empty_files.len() - limit)));
+        }
+    }
+    section(pal, "EMPTY DIRECTORIES (subtree contains no files)");
+    if rep.empty_dirs.is_empty() {
+        println!("  {}", pal.gray("(none)"));
+    } else {
+        let path_w = w.saturating_sub(40).clamp(30, 120);
+        let table: Vec<Vec<String>> = rep
+            .empty_dirs
+            .iter()
+            .take(limit)
+            .map(|d| {
+                let leaf = res.entries[d.idx as usize].first_child == NONE;
+                vec![
+                    if leaf { "leaf".to_string() } else { "nested".to_string() },
+                    format!("{}", d.depth),
+                    truncate(&d.path, path_w),
+                ]
+            })
+            .collect();
+        print_table(
+            pal,
+            &[
+                TableCol { title: "KIND", right: false, color: "33" },
+                TableCol { title: "DEPTH", right: true, color: "2" },
+                TableCol { title: "PATH", right: false, color: "36" },
+            ],
+            &table,
+        );
+        if rep.empty_dirs.len() > limit {
+            println!("  {}", pal.gray(&format!("… and {} more", rep.empty_dirs.len() - limit)));
+        }
+    }
+    println!();
+}
+
+// ---------------------------------------------------------------------------
+// insights
+// ---------------------------------------------------------------------------
+
+pub fn insights_json(res: &ScanResult, ins: &Insights) -> Value {
+    json!({
+        "schema": SCHEMA,
+        "command": "insights",
+        "meta": meta_json(res),
+        "largest_directory": ins.largest_dir.as_ref().map(|d| dir_json(res, d)),
+        "large_files": {
+            "threshold_bytes": 100 * 1024 * 1024,
+            "count": ins.large_files_count,
+            "logical_bytes": ins.large_files_logical,
+            "top": ins.large_files.iter().map(|f| file_json(res, f)).collect::<Vec<_>>(),
+        },
+        "old_files": {
+            "older_than_days": 365,
+            "count": ins.old_files_count,
+            "logical_bytes": ins.old_files_logical,
+            "top": ins.old_files_top.iter().map(|f| file_json(res, f)).collect::<Vec<_>>(),
+        },
+        "recent_files": {
+            "newer_than_days": 30,
+            "count": ins.recent_files_count,
+            "logical_bytes": ins.recent_files_logical,
+        },
+        "temp_and_cache_directories": {
+            "count": ins.temp_dirs_total,
+            "top": ins.temp_dirs.iter().map(|d| dir_json(res, d)).collect::<Vec<_>>(),
+        },
+        "size_distribution": ins.buckets.iter().map(|b| json!({
+            "bucket": b.label, "files": b.files, "logical_bytes": b.logical
+        })).collect::<Vec<_>>(),
+        "age_distribution": ins.age_buckets.iter().map(|b| json!({
+            "bucket": b.label, "files": b.files, "logical_bytes": b.logical
+        })).collect::<Vec<_>>(),
+        "extension_count": ins.extension_count,
+    })
+}
+
+pub fn print_insights(res: &ScanResult, pal: &Palette, ins: &Insights) {
+    let w = term_width();
+    println!();
+    println!(
+        "  {}  {}",
+        pal.header("STORAGE INSIGHTS"),
+        pal.gray(&format!("· {}", res.meta.target))
+    );
+    println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
+    if let Some(d) = &ins.largest_dir {
+        println!(
+            "  {}  {}  {}",
+            pal.gray("Largest directory:"),
+            pal.green(&human_size(d.logical)),
+            pal.cyan(&truncate(&d.path, w.saturating_sub(40)))
+        );
+    }
+    println!(
+        "  {}  {} across {} files  ·  {}",
+        pal.gray("Large files (≥ 100 MB):"),
+        pal.green(&human_size(ins.large_files_logical)),
+        human_count(ins.large_files_count),
+        pal.gray(&format!("{} distinct extensions", ins.extension_count))
+    );
+    println!(
+        "  {}  {} across {} files  ·  recent (<30d): {} across {} files",
+        pal.gray("Old files (> 1 year):"),
+        pal.green(&human_size(ins.old_files_logical)),
+        human_count(ins.old_files_count),
+        human_size(ins.recent_files_logical),
+        human_count(ins.recent_files_count)
+    );
+
+    section(pal, "SIZE DISTRIBUTION");
+    let total = res.total_logical().max(1);
+    let bar_w = 22usize.min(w / 5);
+    let rows: Vec<Vec<String>> = ins
+        .buckets
+        .iter()
+        .map(|b| {
+            vec![
+                b.label.clone(),
+                human_count(b.files),
+                human_size(b.logical),
+                format!("{:>5.1}%", pct(b.logical, total)),
+                make_bar(b.logical, total, bar_w),
+            ]
+        })
+        .collect();
+    print_table(
+        pal,
+        &[
+            TableCol { title: "BUCKET", right: false, color: "36" },
+            TableCol { title: "FILES", right: true, color: "0" },
+            TableCol { title: "SIZE", right: true, color: "32" },
+            TableCol { title: "SHARE", right: true, color: "0" },
+            TableCol { title: "", right: false, color: "33" },
+        ],
+        &rows,
+    );
+
+    section(pal, "AGE DISTRIBUTION");
+    let rows: Vec<Vec<String>> = ins
+        .age_buckets
+        .iter()
+        .map(|b| {
+            vec![
+                b.label.clone(),
+                human_count(b.files),
+                human_size(b.logical),
+                format!("{:>5.1}%", pct(b.logical, total)),
+                make_bar(b.logical, total, bar_w),
+            ]
+        })
+        .collect();
+    print_table(
+        pal,
+        &[
+            TableCol { title: "BUCKET", right: false, color: "36" },
+            TableCol { title: "FILES", right: true, color: "0" },
+            TableCol { title: "SIZE", right: true, color: "32" },
+            TableCol { title: "SHARE", right: true, color: "0" },
+            TableCol { title: "", right: false, color: "33" },
+        ],
+        &rows,
+    );
+
+    let path_w = w.saturating_sub(54).clamp(24, 90);
+    section(pal, "LARGE FILES (≥ 100 MB)");
+    if ins.large_files.is_empty() {
+        println!("  {}", pal.gray("(none)"));
+    } else {
+        let rows: Vec<Vec<String>> = ins
+            .large_files
+            .iter()
+            .map(|f| {
+                let p = if f.path.is_empty() { f.name.clone() } else { f.path.clone() };
+                vec![human_size(f.logical), format_filetime(f.modified), truncate(&p, path_w)]
+            })
+            .collect();
+        print_table(
+            pal,
+            &[
+                TableCol { title: "SIZE", right: true, color: "32" },
+                TableCol { title: "MODIFIED (UTC)", right: false, color: "2" },
+                TableCol { title: "PATH", right: false, color: "36" },
+            ],
+            &rows,
+        );
+    }
+
+    section(pal, "OLD FILES (> 1 YEAR, LARGEST FIRST)");
+    if ins.old_files_top.is_empty() {
+        println!("  {}", pal.gray("(none)"));
+    } else {
+        let rows: Vec<Vec<String>> = ins
+            .old_files_top
+            .iter()
+            .map(|f| {
+                let p = if f.path.is_empty() { f.name.clone() } else { f.path.clone() };
+                vec![human_size(f.logical), format_filetime(f.modified), truncate(&p, path_w)]
+            })
+            .collect();
+        print_table(
+            pal,
+            &[
+                TableCol { title: "SIZE", right: true, color: "32" },
+                TableCol { title: "MODIFIED (UTC)", right: false, color: "2" },
+                TableCol { title: "PATH", right: false, color: "36" },
+            ],
+            &rows,
+        );
+    }
+
+    section(pal, "TEMP / CACHE / BUILD DIRECTORIES");
+    if ins.temp_dirs.is_empty() {
+        println!("  {}", pal.gray("(none detected)"));
+    } else {
+        let rows: Vec<Vec<String>> = ins
+            .temp_dirs
+            .iter()
+            .map(|d| {
+                vec![
+                    human_size(d.logical),
+                    human_count(d.files as u64),
+                    truncate(&d.path, path_w),
+                ]
+            })
+            .collect();
+        print_table(
+            pal,
+            &[
+                TableCol { title: "SIZE", right: true, color: "32" },
+                TableCol { title: "FILES", right: true, color: "0" },
+                TableCol { title: "PATH", right: false, color: "36" },
+            ],
+            &rows,
+        );
+    }
+    println!();
+    println!(
+        "  {}",
+        pal.gray("Findings are informational only — nothing is ever deleted or modified.")
+    );
+    println!();
+}
+
+// ---------------------------------------------------------------------------
+// tree
+// ---------------------------------------------------------------------------
+
+pub fn print_tree(res: &ScanResult, pal: &Palette, max_depth: usize, max_children: usize) {
+    let w = term_width();
+    println!();
+    println!(
+        "  {}  {}",
+        pal.header("DIRECTORY TREE"),
+        pal.gray(&format!("· {} · depth ≤ {}", res.meta.target, max_depth))
+    );
+    println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
+    println!(
+        "  {}  {}",
+        pal.bold(&truncate(&res.meta.target, w.saturating_sub(30))),
+        pal.green(&human_size(res.total_logical()))
+    );
+    fn rec(
+        res: &ScanResult,
+        pal: &Palette,
+        idx: u32,
+        prefix: &str,
+        depth: usize,
+        max_depth: usize,
+        max_children: usize,
+    ) {
+        if depth > max_depth {
+            return;
+        }
+        let mut kids: Vec<u32> = res.children(idx);
+        kids.sort_by(|&a, &b| {
+            let ea = &res.entries[a as usize];
+            let eb = &res.entries[b as usize];
+            eb.sub_logical.cmp(&ea.sub_logical).then_with(|| {
+                res.name(a)
+                    .to_lowercase()
+                    .cmp(&res.name(b).to_lowercase())
+            })
+        });
+        let total = kids.len();
+        let shown = kids.len().min(max_children);
+        for (i, &k) in kids.iter().take(shown).enumerate() {
+            let last = i + 1 == shown && total <= max_children;
+            let e = &res.entries[k as usize];
+            let branch = if last { "└─ " } else { "├─ " };
+            let size = if e.kind == KIND_DIR { e.sub_logical } else { e.logical };
+            let label = if e.kind == KIND_DIR {
+                format!("{}\\", res.name(k))
+            } else {
+                res.name(k).to_string()
+            };
+            let width = term_width().saturating_sub(prefix.chars().count() + 4 + 12 + 2);
+            println!(
+                "  {}{}{}  {}  {}",
+                pal.gray(prefix),
+                pal.gray(branch),
+                pal.cyan(&truncate(&label, width.clamp(16, 90))),
+                pal.green(&pad(&human_size(size), 11, true)),
+                if e.kind == KIND_DIR {
+                    pal.gray(&format!("{} files", human_count(e.sub_files as u64)))
+                } else {
+                    String::new()
+                }
+            );
+            if e.kind == KIND_DIR && depth < max_depth {
+                let ext = if last { "   " } else { "│  " };
+                let child_prefix = format!("{}{}", prefix, ext);
+                rec(res, pal, k, &child_prefix, depth + 1, max_depth, max_children);
+            }
+        }
+        if total > shown {
+            println!(
+                "  {}{}",
+                pal.gray(prefix),
+                pal.gray(&format!("… {} more entries", total - shown))
+            );
+        }
+    }
+    rec(res, pal, 0, "", 1, max_depth, max_children);
+    println!();
+}
+
+// ---------------------------------------------------------------------------
+// CSV export
+// ---------------------------------------------------------------------------
+
+fn csv_escape(s: &str) -> String {
+    if s.contains([',', '"', '\n', '\r']) {
+        let mut out = String::with_capacity(s.len() + 2);
+        out.push('"');
+        for ch in s.chars() {
+            if ch == '"' {
+                out.push('"');
+            }
+            out.push(ch);
+        }
+        out.push('"');
+        out
+    } else {
+        s.to_string()
+    }
+}
+
+pub fn write_csv(res: &ScanResult, path: &str) -> io::Result<()> {
+    let writer: Box<dyn Write> = if path == "-" {
+        Box::new(BufWriter::new(io::stdout()))
+    } else {
+        Box::new(BufWriter::new(File::create(Path::new(path))?))
+    };
+    let mut w = writer;
+    writeln!(
+        w,
+        "path,name,type,logical_bytes,allocated_bytes,modified_utc,created_utc,attributes,record,hardlink_duplicate"
+    )?;
+    for (i, e) in res.entries.iter().enumerate() {
+        let idx = i as u32;
+        let abs = res.abs_path(idx);
+        let name = res.name(idx);
+        let typ = if e.kind == KIND_DIR { "directory" } else { "file" };
+        writeln!(
+            w,
+            "{},{},{},{},{},{},{},{},{},{}",
+            csv_escape(&abs.to_string_lossy()),
+            csv_escape(name),
+            typ,
+            e.logical,
+            e.allocated,
+            format_filetime(e.modified),
+            format_filetime(e.created),
+            csv_escape(&attribute_string(e.flags)),
+            e.record,
+            if e.is_link_dup { "true" } else { "false" }
+        )?;
+    }
+    w.flush()
+}
