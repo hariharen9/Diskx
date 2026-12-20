@@ -178,7 +178,8 @@ fn end_to_end_portable_cli() {
     let j = run_json(&["info", p.as_str(), "--json"], None);
     assert_eq!(j["command"], "info");
     assert_eq!(j["is_directory"], true);
-    assert_eq!(j["mft_engine_available"], false);
+    // GitHub's Windows runners are elevated, so MFT availability depends on the environment.
+    assert!(j["mft_engine_available"].is_boolean());
 
     // Human summary runs and contains the key sections
     let mut args = vec!["scan", p.as_str(), "--color", "never"];
