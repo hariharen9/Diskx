@@ -49,7 +49,7 @@ curl.exe -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.p
 .\install.ps1
 
 # Pin a specific release tag
-$env:DISKX_VERSION = "v0.2.0"; irm https://raw.githubusercontent.com/hariharen9/Diskx/main/install.ps1 | iex
+$env:DISKX_VERSION = "v0.2.1"; irm https://raw.githubusercontent.com/hariharen9/Diskx/main/install.ps1 | iex
 
 # curl: grab the exe directly (creates the install dir first)
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.local\bin" | Out-Null
@@ -68,7 +68,7 @@ The installer downloads `https://github.com/hariharen9/Diskx/releases/latest/dow
 curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh
 
 # Pin a version or choose an install directory
-curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | DISKX_VERSION=v0.2.0 sh
+curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | DISKX_VERSION=v0.2.1 sh
 curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | DISKX_INSTALL_DIR="$HOME/bin" sh
 ```
 
