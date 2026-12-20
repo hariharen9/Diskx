@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
+### Added
+
+- **Strengthened installers** (`install.ps1`, `install.sh`):
+  - SHA-256 verification of downloaded binaries against the release's `SHA256SUMS` asset (when available; a warning is printed for older releases without it).
+  - Download retries with backoff, temp-file cleanup, atomic replacement of the installed binary, and a post-install `diskx --version` smoke test.
+  - Windows: PowerShell 5.1-compatible TLS setup, PE header validation, architecture check (x64, ARM64 via emulation), `-Version`, `-InstallDir`, `-FromRelease`, `-Repo`, `-Uninstall`, `-Purge` options, session + user PATH handling.
+  - macOS/Linux: POSIX `sh` with `--version`, `--dir`, `--repo`, `--uninstall`, `--purge`, `--help` flags (also via `curl | sh -s -- ...`), `curl`/`wget` fallback, `sha256sum`/`shasum`/`openssl` checksum support, shell-specific PATH hints, architecture/OS validation.
+- **Scoop manifest** at `bucket/diskx.json` (repo usable as a Scoop bucket; `checkver` + `autoupdate`).
+- **WinGet manifests** under `packaging/winget/manifests/h/hariharen9/Diskx/<version>/` (version, installer and en-US locale YAML; portable installer schema).
+- Release workflow now generates and publishes a `SHA256SUMS` asset alongside the five platform binaries.
+- crates.io packaging metadata validated (`cargo publish --dry-run` passes; `diskx` name available on crates.io).
+
 ## [0.2.1] - 2026-12-20
 
 ### Added

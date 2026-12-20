@@ -48,18 +48,23 @@ irm https://raw.githubusercontent.com/hariharen9/Diskx/main/install.ps1 | iex
 curl.exe -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.ps1 -o install.ps1
 .\install.ps1
 
-# Pin a specific release tag
-$env:DISKX_VERSION = "v0.2.1"; irm https://raw.githubusercontent.com/hariharen9/Diskx/main/install.ps1 | iex
+# Pin a release, choose a directory, or force a fresh download from GitHub Releases
+.\install.ps1 -Version v0.3.0
+.\install.ps1 -InstallDir "D:\Tools\bin"
+.\install.ps1 -FromRelease
 
-# curl: grab the exe directly (creates the install dir first)
-New-Item -ItemType Directory -Force "$env:USERPROFILE\.local\bin" | Out-Null
-curl.exe -fL https://github.com/hariharen9/Diskx/releases/latest/download/diskx.exe -o "$env:USERPROFILE\.local\bin\diskx.exe"
-
-# Uninstall
-Remove-Item "$env:USERPROFILE\.local\bin\diskx.exe"
+# Uninstall (optionally remove the metadata cache too)
+.\install.ps1 -Uninstall
+.\install.ps1 -Uninstall -Purge
 ```
 
-The installer downloads `https://github.com/hariharen9/Diskx/releases/latest/download/diskx.exe` (or `/releases/download/<version>/diskx.exe`), verifies it is a Windows executable (`MZ` header), installs it to `%USERPROFILE%\.local\bin`, and adds that folder to your user `PATH` if needed. If a local checkout build exists (`target\release\diskx.exe`), the script uses that instead of downloading. To install from a fork, set `$env:DISKX_REPO = "owner/repo"` or pass `-Repo owner/repo`.
+When run via `irm ... | iex`, the same options are read from environment variables: `$env:DISKX_VERSION`, `$env:DISKX_INSTALL_DIR`, `$env:DISKX_REPO`.
+
+The installer:
+- downloads `diskx.exe` from the release (or uses `target\release\diskx.exe` when run inside a local checkout with `-Version latest`),
+- verifies the **SHA-256 checksum** against the release's `SHA256SUMS` asset (when published),
+- validates the PE executable header, installs atomically, and smoke-tests `diskx --version`,
+- adds `%USERPROFILE%\.local\bin` to your user `PATH` if needed.
 
 ### One-line install (macOS / Linux)
 
@@ -67,40 +72,56 @@ The installer downloads `https://github.com/hariharen9/Diskx/releases/latest/dow
 # curl | sh — detects OS/arch, downloads the matching release binary to ~/.local/bin/diskx
 curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh
 
-# Pin a version or choose an install directory
-curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | DISKX_VERSION=v0.2.1 sh
-curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | DISKX_INSTALL_DIR="$HOME/bin" sh
+# Pin a version, choose a directory, or pass options after `sh -s --`
+curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh -s -- --version v0.3.0
+curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh -s -- --dir "$HOME/bin"
+DISKX_VERSION=v0.3.0 curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh
+
+# Uninstall (optionally remove the cache directory too)
+curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh -s -- --uninstall --purge
 ```
 
-The script selects the right release asset (`diskx-linux-x86_64`, `diskx-linux-aarch64`, `diskx-macos-x86_64` or `diskx-macos-aarch64`), marks it executable, and installs it to `~/.local/bin/diskx`. If that directory is not on your `PATH`, add it with `export PATH="$HOME/.local/bin:$PATH"`. Uninstall by deleting `~/.local/bin/diskx`.
+The script selects the right release asset (`diskx-linux-x86_64`, `diskx-linux-aarch64`, `diskx-macos-x86_64` or `diskx-macos-aarch64`), verifies the **SHA-256 checksum** against `SHA256SUMS` (using `sha256sum`, `shasum` or `openssl`), installs atomically, smoke-tests `diskx --version`, and prints shell-specific `PATH` instructions if `~/.local/bin` is not on your `PATH`. Run `sh install.sh --help` for all options.
 
-### From source / local checkout
+### Scoop (Windows)
 
-Windows:
+The Scoop manifest lives in `bucket/diskx.json`, so this repository doubles as a Scoop bucket:
 
 ```powershell
-# Option A: one-step installer (copies the local release build to %USERPROFILE%\.local\bin, adds it to PATH)
-.\install.ps1
-
-# Option B: install via Cargo (puts diskx.exe in %USERPROFILE%\.cargo\bin)
-cargo install --path .
-
-# Option C: just build the portable exe
-cargo build --release
-# binary: target\release\diskx.exe
+scoop bucket add diskx https://github.com/hariharen9/Diskx
+scoop install diskx
 ```
 
-macOS / Linux:
+Updates are picked up from GitHub Releases via `checkver` / `autoupdate`.
+
+### WinGet (Windows)
+
+WinGet manifests live in `packaging/winget/manifests/h/hariharen9/Diskx/<version>/` (version, installer and default-locale YAML files):
+
+```powershell
+# Install from the local manifest files in this repository
+winget install --manifest packaging\winget\manifests\h\hariharen9\Diskx\0.3.0
+
+# Or, once the manifest is accepted into the community repository:
+winget install hariharen9.Diskx
+```
+
+The manifests use the WinGet portable installer schema and can be validated with `winget validate --manifest <dir>`.
+
+### Cargo (crates.io / from source)
 
 ```sh
-cargo build --release          # binary: target/release/diskx
-cargo install --path .         # installs to ~/.cargo/bin/diskx
-# or use the local installer: sh ./install.sh
+cargo install diskx          # from crates.io (once published)
+cargo install --path .       # from a local checkout
+cargo build --release        # build only: target/release/diskx(.exe)
 ```
 
-After installing, `diskx` works from any directory in any new terminal. Uninstall with `.\install.ps1 -Uninstall` / `cargo uninstall diskx` (or delete `~/.local/bin/diskx` on Unix).
+Windows local checkout: `.\install.ps1` copies `target\release\diskx.exe` to `%USERPROFILE%\.local\bin`. macOS/Linux local checkout: `sh ./install.sh` (or `cargo install --path .`).
 
-DiskX ships as a single native executable per platform, so `pip install`, `uv tool install` and `npm install -g` do not apply directly — those install Python/Node packages. Only use them if someone publishes a wrapper package that downloads these binaries; the native installers above (or Scoop/WinGet/Homebrew formulas) are the right fit.
+After installing, `diskx` works from any directory in any new terminal. Uninstall with `.\install.ps1 -Uninstall`, `install.sh --uninstall`, `scoop uninstall diskx`, `winget uninstall hariharen9.Diskx`, or `cargo uninstall diskx`.
+
+DiskX ships as a single native executable per platform, so `pip install`, `uv tool install` and `npm install -g` do not apply directly — those install Python/Node packages. Only use them if someone publishes a wrapper package that downloads these binaries; the native installers above are the right fit.
 
 ---
 
