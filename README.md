@@ -32,34 +32,28 @@ diskx explore
 
 Requires a recent Rust toolchain (tested with 1.97 on Windows 10/11) only if you build from source.
 
-### One-line install (from a published GitHub repo)
-
-Once the repo is pushed to GitHub and a Release is published with `diskx.exe` attached as a release asset, install with any of these (replace `OWNER/REPO` with your GitHub repository, e.g. `hari/diskx`):
+### One-line install (Windows)
 
 ```powershell
-# PowerShell (irm | iex) — downloads the latest release diskx.exe
-$env:DISKX_REPO = "OWNER/REPO"; irm https://raw.githubusercontent.com/OWNER/REPO/main/install.ps1 | iex
-
-# Same thing with an explicit -Repo argument
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/OWNER/REPO/main/install.ps1))) -Repo OWNER/REPO
+# PowerShell: download and run the installer (installs the latest release to %USERPROFILE%\.local\bin)
+irm https://raw.githubusercontent.com/hariharen9/Diskx/main/install.ps1 | iex
 
 # curl: download the installer script, then run it
-curl.exe -fsSL https://raw.githubusercontent.com/OWNER/REPO/main/install.ps1 -o install.ps1
-$env:DISKX_REPO = "OWNER/REPO"; .\install.ps1
+curl.exe -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.ps1 -o install.ps1
+.\install.ps1
 
 # Pin a specific release tag
-$env:DISKX_REPO = "OWNER/REPO"; $env:DISKX_VERSION = "v0.1.0"; irm https://raw.githubusercontent.com/OWNER/REPO/main/install.ps1 | iex
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/OWNER/REPO/main/install.ps1))) -Repo OWNER/REPO -Version v0.1.0
+$env:DISKX_VERSION = "v0.1.0"; irm https://raw.githubusercontent.com/hariharen9/Diskx/main/install.ps1 | iex
 
 # curl: grab the exe directly (creates the install dir first)
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.local\bin" | Out-Null
-curl.exe -fL https://github.com/OWNER/REPO/releases/latest/download/diskx.exe -o "$env:USERPROFILE\.local\bin\diskx.exe"
+curl.exe -fL https://github.com/hariharen9/Diskx/releases/latest/download/diskx.exe -o "$env:USERPROFILE\.local\bin\diskx.exe"
 
 # Uninstall
-.\install.ps1 -Uninstall   # or: Remove-Item "$env:USERPROFILE\.local\bin\diskx.exe"
+Remove-Item "$env:USERPROFILE\.local\bin\diskx.exe"
 ```
 
-The installer downloads `https://github.com/OWNER/REPO/releases/latest/download/diskx.exe` (or `/releases/download/<version>/diskx.exe`), verifies it is a Windows executable (`MZ` header), installs it to `%USERPROFILE%\.local\bin`, and adds that folder to your user `PATH` if needed. If a local checkout build exists (`target\release\diskx.exe`), the script uses that instead of downloading.
+The installer downloads `https://github.com/hariharen9/Diskx/releases/latest/download/diskx.exe` (or `/releases/download/<version>/diskx.exe`), verifies it is a Windows executable (`MZ` header), installs it to `%USERPROFILE%\.local\bin`, and adds that folder to your user `PATH` if needed. If a local checkout build exists (`target\release\diskx.exe`), the script uses that instead of downloading. To install from a fork, set `$env:DISKX_REPO = "owner/repo"` or pass `-Repo owner/repo`.
 
 ### From source / local checkout
 

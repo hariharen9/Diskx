@@ -1,6 +1,6 @@
 param(
     [switch]$Uninstall,
-    [string]$Repo = $env:DISKX_REPO,
+    [string]$Repo = $(if ($env:DISKX_REPO) { $env:DISKX_REPO } else { "hariharen9/Diskx" }),
     [string]$Version = $(if ($env:DISKX_VERSION) { $env:DISKX_VERSION } else { "latest" })
 )
 
