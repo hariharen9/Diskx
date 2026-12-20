@@ -315,7 +315,7 @@ dependencies = [
  "rayon",
  "serde_json",
  "terminal_size",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
