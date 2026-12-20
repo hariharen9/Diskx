@@ -10,7 +10,8 @@ use windows_sys::Win32::Foundation::{
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, GetDiskFreeSpaceExW, GetDiskFreeSpaceW, GetFileInformationByHandle,
     GetVolumeInformationW, GetVolumePathNameW, ReadFile, BY_HANDLE_FILE_INFORMATION,
-    FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    OPEN_EXISTING,
 };
 use windows_sys::Win32::System::IO::{DeviceIoControl, OVERLAPPED};
 
@@ -18,11 +19,17 @@ pub const FSCTL_GET_NTFS_VOLUME_DATA: u32 = 0x0009_0064;
 pub const FSCTL_QUERY_USN_JOURNAL: u32 = 0x0009_00F4;
 
 pub fn to_wide(s: &str) -> Vec<u16> {
-    OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+    OsStr::new(s)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
 }
 
 pub fn to_wide_path(p: &Path) -> Vec<u16> {
-    p.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
+    p.as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
 }
 
 fn last_error() -> u32 {
@@ -242,11 +249,11 @@ impl VolumeHandle {
         if buf.is_empty() {
             return Ok(());
         }
-        if offset % sector == 0 && buf.len() as u64 % sector == 0 {
+        if offset.is_multiple_of(sector) && (buf.len() as u64).is_multiple_of(sector) {
             return self.raw_read(offset, buf);
         }
         let start = offset / sector * sector;
-        let end = (offset + buf.len() as u64 + sector - 1) / sector * sector;
+        let end = (offset + buf.len() as u64).div_ceil(sector) * sector;
         let mut tmp = vec![0u8; (end - start) as usize];
         self.raw_read(start, &mut tmp)?;
         let off_in = (offset - start) as usize;

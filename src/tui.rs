@@ -126,7 +126,11 @@ impl App {
     fn refresh_listing(&mut self) {
         let mut kids = self.res.children(self.cwd);
         let search = self.search.to_lowercase();
-        let ext_filter = self.ext_filter.trim().trim_start_matches('.').to_lowercase();
+        let ext_filter = self
+            .ext_filter
+            .trim()
+            .trim_start_matches('.')
+            .to_lowercase();
         kids.retain(|&idx| {
             let e = &self.res.entries[idx as usize];
             let name = self.res.name(idx);
@@ -146,16 +150,9 @@ impl App {
         kids.sort_by(|&a, &b| {
             let ea = &res.entries[a as usize];
             let eb = &res.entries[b as usize];
-            let name_cmp = res
-                .name(a)
-                .to_lowercase()
-                .cmp(&res.name(b).to_lowercase());
+            let name_cmp = res.name(a).to_lowercase().cmp(&res.name(b).to_lowercase());
             match sort {
-                SortKey::Name => ea
-                    .is_dir()
-                    .cmp(&eb.is_dir())
-                    .reverse()
-                    .then(name_cmp),
+                SortKey::Name => ea.is_dir().cmp(&eb.is_dir()).reverse().then(name_cmp),
                 SortKey::Modified => eb.modified.cmp(&ea.modified).then(name_cmp),
                 SortKey::Allocated => eb
                     .sub_allocated
@@ -223,14 +220,16 @@ impl App {
         match self.view {
             View::Largest => {
                 if self.largest_cache.is_none() {
-                    self.largest_cache =
-                        Some(analysis::largest_files(&self.res, 500, SortKey::Logical, None));
+                    self.largest_cache = Some(analysis::largest_files(
+                        &self.res,
+                        500,
+                        SortKey::Logical,
+                        None,
+                    ));
                 }
             }
-            View::Extensions => {
-                if self.ext_cache.is_none() {
-                    self.ext_cache = Some(analysis::extension_stats(&self.res, None));
-                }
+            View::Extensions if self.ext_cache.is_none() => {
+                self.ext_cache = Some(analysis::extension_stats(&self.res, None));
             }
             _ => {}
         }
@@ -350,7 +349,10 @@ impl App {
             return;
         }
         if self.show_meta {
-            if matches!(code, KeyCode::Char('m') | KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q')) {
+            if matches!(
+                code,
+                KeyCode::Char('m') | KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q')
+            ) {
                 self.show_meta = false;
                 if code == KeyCode::Char('q') {
                     self.should_quit = true;
@@ -537,7 +539,12 @@ impl App {
         let right = format!("{} ", m.source.label());
         let pad_len = w.saturating_sub(display_width(&title) + display_width(&right));
         let line1 = Line::from(vec![
-            Span::styled(title, Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                title,
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+            ),
             Span::raw(" ".repeat(pad_len)),
             Span::styled(right, Style::default().fg(Color::Green)),
         ]);
@@ -585,7 +592,9 @@ impl App {
         }
         let line3 = Line::from(spans);
         let text = Text::from(vec![line1, line2, line3]);
-        let block = Block::default().borders(Borders::BOTTOM).border_style(Style::default().fg(Color::DarkGray));
+        let block = Block::default()
+            .borders(Borders::BOTTOM)
+            .border_style(Style::default().fg(Color::DarkGray));
         f.render_widget(Paragraph::new(text).block(block), area);
     }
 
@@ -605,7 +614,12 @@ impl App {
         let block = Block::default()
             .borders(Borders::ALL)
             .border_style(Style::default().fg(Color::DarkGray))
-            .title(Span::styled(title, Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
+            .title(Span::styled(
+                title,
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+            ));
         let inner = Rect {
             x: area.x + 1,
             y: area.y + 1,
@@ -628,10 +642,25 @@ impl App {
             self.res.entries[self.cwd as usize].sub_logical.max(1)
         };
         let width = inner.width as usize;
-        let bar_w = if width >= 100 { 12 } else if width >= 78 { 8 } else { 5 };
+        let bar_w = if width >= 100 {
+            12
+        } else if width >= 78 {
+            8
+        } else {
+            5
+        };
         let show_alloc = width >= 92;
         let show_date = width >= 108;
-        let fixed = 4 + 1 + 10 + 1 + 6 + 1 + bar_w + 1 + if show_alloc { 11 } else { 0 } + if show_date { 11 } else { 0 };
+        let fixed = 4
+            + 1
+            + 10
+            + 1
+            + 6
+            + 1
+            + bar_w
+            + 1
+            + if show_alloc { 11 } else { 0 }
+            + if show_date { 11 } else { 0 };
         let name_w = width.saturating_sub(fixed).max(8);
         let mut lines: Vec<Line> = Vec::new();
         if self.listing.is_empty() {
@@ -651,7 +680,9 @@ impl App {
             let name = self.res.name(idx);
             let sel = row_i == self.selected;
             let base = if sel {
-                Style::default().bg(Color::Rgb(35, 60, 95)).add_modifier(Modifier::BOLD)
+                Style::default()
+                    .bg(Color::Rgb(35, 60, 95))
+                    .add_modifier(Modifier::BOLD)
             } else {
                 Style::default()
             };
@@ -690,14 +721,22 @@ impl App {
             }
             if show_date {
                 spans.push(Span::raw(" "));
-                spans.push(Span::styled(pad(&format_filetime(e.modified), 16, false), dim_style));
+                spans.push(Span::styled(
+                    pad(&format_filetime(e.modified), 16, false),
+                    dim_style,
+                ));
             }
             lines.push(Line::from(spans));
         }
         f.render_widget(Paragraph::new(Text::from(lines)), inner);
     }
 
-    fn treemap_layout(items: &[(u32, u64)], area: Rect, horizontal: bool, out: &mut Vec<(u32, Rect)>) {
+    fn treemap_layout(
+        items: &[(u32, u64)],
+        area: Rect,
+        horizontal: bool,
+        out: &mut Vec<(u32, Rect)>,
+    ) {
         if items.is_empty() || area.width == 0 || area.height == 0 {
             return;
         }
@@ -729,14 +768,35 @@ impl App {
         let wr: u64 = right.iter().map(|(_, w)| (*w).max(1)).sum();
         if horizontal {
             let lw = ((area.width as u64 * wl) / (wl + wr)).clamp(1, area.width as u64 - 1) as u16;
-            let a = Rect { x: area.x, y: area.y, width: lw, height: area.height };
-            let b = Rect { x: area.x + lw, y: area.y, width: area.width - lw, height: area.height };
+            let a = Rect {
+                x: area.x,
+                y: area.y,
+                width: lw,
+                height: area.height,
+            };
+            let b = Rect {
+                x: area.x + lw,
+                y: area.y,
+                width: area.width - lw,
+                height: area.height,
+            };
             Self::treemap_layout(left, a, !horizontal, out);
             Self::treemap_layout(right, b, !horizontal, out);
         } else {
-            let lh = ((area.height as u64 * wl) / (wl + wr)).clamp(1, area.height as u64 - 1) as u16;
-            let a = Rect { x: area.x, y: area.y, width: area.width, height: lh };
-            let b = Rect { x: area.x, y: area.y + lh, width: area.width, height: area.height - lh };
+            let lh =
+                ((area.height as u64 * wl) / (wl + wr)).clamp(1, area.height as u64 - 1) as u16;
+            let a = Rect {
+                x: area.x,
+                y: area.y,
+                width: area.width,
+                height: lh,
+            };
+            let b = Rect {
+                x: area.x,
+                y: area.y + lh,
+                width: area.width,
+                height: area.height - lh,
+            };
             Self::treemap_layout(left, a, !horizontal, out);
             Self::treemap_layout(right, b, !horizontal, out);
         }
@@ -757,7 +817,12 @@ impl App {
         let block = Block::default()
             .borders(Borders::ALL)
             .border_style(Style::default().fg(Color::DarkGray))
-            .title(Span::styled(title, Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
+            .title(Span::styled(
+                title,
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+            ));
         let inner = Rect {
             x: area.x + 1,
             y: area.y + 1,
@@ -806,21 +871,30 @@ impl App {
             let fill = Block::default().style(Style::default().bg(Color::Rgb(cr, cg, cb)));
             f.render_widget(fill, *rect);
             if is_sel {
-                let border = Block::default()
-                    .borders(Borders::ALL)
-                    .border_style(Style::default().fg(Color::White).add_modifier(Modifier::BOLD));
+                let border = Block::default().borders(Borders::ALL).border_style(
+                    Style::default()
+                        .fg(Color::White)
+                        .add_modifier(Modifier::BOLD),
+                );
                 f.render_widget(border, *rect);
             }
             if rect.width >= 4 && rect.height >= 1 {
                 let label_w = rect.width.saturating_sub(2) as usize;
                 let text_area = if is_sel && rect.height >= 3 && rect.width >= 6 {
-                    Rect { x: rect.x + 1, y: rect.y + 1, width: rect.width - 2, height: rect.height - 2 }
+                    Rect {
+                        x: rect.x + 1,
+                        y: rect.y + 1,
+                        width: rect.width - 2,
+                        height: rect.height - 2,
+                    }
                 } else {
                     *rect
                 };
                 let mut spans = vec![Span::styled(
                     truncate(name, label_w),
-                    Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+                    Style::default()
+                        .fg(Color::White)
+                        .add_modifier(Modifier::BOLD),
                 )];
                 if text_area.height >= 2 {
                     spans.push(Span::raw("\n"));
@@ -836,15 +910,27 @@ impl App {
         if let Some(&idx) = self.tree_items.get(self.selected) {
             let e = &self.res.entries[idx as usize];
             let size = if e.is_dir() { e.sub_logical } else { e.logical };
-            let label = format!(" {}  {} ", truncate(self.res.name(idx), 40), human_size(size));
+            let label = format!(
+                " {}  {} ",
+                truncate(self.res.name(idx), 40),
+                human_size(size)
+            );
             let lw = display_width(&label) as u16;
             if lw + 2 < inner.width {
-                let r = Rect { x: inner.x + inner.width - lw, y: inner.y + inner.height - 1, width: lw, height: 1 };
+                let r = Rect {
+                    x: inner.x + inner.width - lw,
+                    y: inner.y + inner.height - 1,
+                    width: lw,
+                    height: 1,
+                };
                 f.render_widget(Clear, r);
                 f.render_widget(
                     Paragraph::new(Line::from(Span::styled(
                         label,
-                        Style::default().fg(Color::Black).bg(Color::White).add_modifier(Modifier::BOLD),
+                        Style::default()
+                            .fg(Color::Black)
+                            .bg(Color::White)
+                            .add_modifier(Modifier::BOLD),
                     ))),
                     r,
                 );
@@ -858,7 +944,12 @@ impl App {
         let block = Block::default()
             .borders(Borders::ALL)
             .border_style(Style::default().fg(Color::DarkGray))
-            .title(Span::styled(title, Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
+            .title(Span::styled(
+                title,
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+            ));
         let inner = Rect {
             x: area.x + 1,
             y: area.y + 1,
@@ -872,7 +963,10 @@ impl App {
         let visible = inner.height as usize;
         let len = self.largest_cache.as_ref().map(|v| v.len()).unwrap_or(0);
         if len == 0 {
-            f.render_widget(Paragraph::new("  (no files)").style(Style::default().fg(Color::Gray)), inner);
+            f.render_widget(
+                Paragraph::new("  (no files)").style(Style::default().fg(Color::Gray)),
+                inner,
+            );
             return;
         }
         if self.selected >= len {
@@ -887,22 +981,41 @@ impl App {
         let path_w = width.saturating_sub(54).max(12);
         let mut lines: Vec<Line> = Vec::new();
         let rows = self.largest_cache.as_ref().unwrap();
-        for row_i in self.scroll..(self.scroll + visible).min(len) {
-            let row = &rows[row_i];
+        for (row_i, row) in rows
+            .iter()
+            .enumerate()
+            .take((self.scroll + visible).min(len))
+            .skip(self.scroll)
+        {
             let sel = row_i == self.selected;
             let base = if sel {
-                Style::default().bg(Color::Rgb(35, 60, 95)).add_modifier(Modifier::BOLD)
+                Style::default()
+                    .bg(Color::Rgb(35, 60, 95))
+                    .add_modifier(Modifier::BOLD)
             } else {
                 Style::default()
             };
-            let path = if row.path.is_empty() { &row.name } else { &row.path };
+            let path = if row.path.is_empty() {
+                &row.name
+            } else {
+                &row.path
+            };
             lines.push(Line::from(vec![
                 Span::styled(format!("{:>4} ", row_i + 1), base.fg(Color::DarkGray)),
-                Span::styled(pad(&human_size(row.logical), 10, true), base.fg(Color::Green)),
+                Span::styled(
+                    pad(&human_size(row.logical), 10, true),
+                    base.fg(Color::Green),
+                ),
                 Span::raw(" "),
-                Span::styled(pad(&human_size(row.allocated), 10, true), base.fg(Color::Gray)),
+                Span::styled(
+                    pad(&human_size(row.allocated), 10, true),
+                    base.fg(Color::Gray),
+                ),
                 Span::raw(" "),
-                Span::styled(pad(&format_filetime(row.modified), 16, false), base.fg(Color::Gray)),
+                Span::styled(
+                    pad(&format_filetime(row.modified), 16, false),
+                    base.fg(Color::Gray),
+                ),
                 Span::raw(" "),
                 Span::styled(pad(&row.ext, 8, false), base.fg(Color::Magenta)),
                 Span::raw(" "),
@@ -918,7 +1031,12 @@ impl App {
         let block = Block::default()
             .borders(Borders::ALL)
             .border_style(Style::default().fg(Color::DarkGray))
-            .title(Span::styled(title, Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
+            .title(Span::styled(
+                title,
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+            ));
         let inner = Rect {
             x: area.x + 1,
             y: area.y + 1,
@@ -932,7 +1050,10 @@ impl App {
         let visible = inner.height as usize;
         let len = self.ext_cache.as_ref().map(|v| v.len()).unwrap_or(0);
         if len == 0 {
-            f.render_widget(Paragraph::new("  (no files)").style(Style::default().fg(Color::Gray)), inner);
+            f.render_widget(
+                Paragraph::new("  (no files)").style(Style::default().fg(Color::Gray)),
+                inner,
+            );
             return;
         }
         if self.selected >= len {
@@ -948,11 +1069,17 @@ impl App {
         let bar_w = if width >= 90 { 20 } else { 10 };
         let mut lines: Vec<Line> = Vec::new();
         let rows = self.ext_cache.as_ref().unwrap();
-        for row_i in self.scroll..(self.scroll + visible).min(len) {
-            let row = &rows[row_i];
+        for (row_i, row) in rows
+            .iter()
+            .enumerate()
+            .take((self.scroll + visible).min(len))
+            .skip(self.scroll)
+        {
             let sel = row_i == self.selected;
             let base = if sel {
-                Style::default().bg(Color::Rgb(35, 60, 95)).add_modifier(Modifier::BOLD)
+                Style::default()
+                    .bg(Color::Rgb(35, 60, 95))
+                    .add_modifier(Modifier::BOLD)
             } else {
                 Style::default()
             };
@@ -960,11 +1087,20 @@ impl App {
             lines.push(Line::from(vec![
                 Span::styled(pad(&row.ext, 12, false), base.fg(Color::Cyan)),
                 Span::raw(" "),
-                Span::styled(pad(&human_count(row.files), 10, true), base.fg(Color::White)),
+                Span::styled(
+                    pad(&human_count(row.files), 10, true),
+                    base.fg(Color::White),
+                ),
                 Span::raw(" "),
-                Span::styled(pad(&human_size(row.logical), 11, true), base.fg(Color::Green)),
+                Span::styled(
+                    pad(&human_size(row.logical), 11, true),
+                    base.fg(Color::Green),
+                ),
                 Span::raw(" "),
-                Span::styled(pad(&human_size(row.allocated), 11, true), base.fg(Color::Gray)),
+                Span::styled(
+                    pad(&human_size(row.allocated), 11, true),
+                    base.fg(Color::Gray),
+                ),
                 Span::raw(" "),
                 Span::styled(pad(&format!("{:.1}%", p), 6, true), base.fg(Color::White)),
                 Span::raw(" "),
@@ -980,7 +1116,9 @@ impl App {
             .border_style(Style::default().fg(Color::DarkGray))
             .title(Span::styled(
                 " Help ",
-                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
             ));
         let inner = Rect {
             x: area.x + 1,
@@ -997,8 +1135,14 @@ impl App {
             ("/", "Search current directory (live substring filter)"),
             ("f", "Filter current directory by extension (e.g. zip)"),
             ("c / Esc", "Clear search and extension filters"),
-            ("Tab", "Cycle views: Explorer → Treemap → Largest → Extensions"),
-            ("1 / 2 / 3 / 4", "Jump directly to Explorer / Treemap / Largest / Extensions"),
+            (
+                "Tab",
+                "Cycle views: Explorer → Treemap → Largest → Extensions",
+            ),
+            (
+                "1 / 2 / 3 / 4",
+                "Jump directly to Explorer / Treemap / Largest / Extensions",
+            ),
             ("m", "Show metadata for the selected entry"),
             ("o", "Open selected item in Windows Explorer"),
             ("r", "Rescan the target directory"),
@@ -1008,7 +1152,9 @@ impl App {
         let mut lines: Vec<Line> = vec![
             Line::from(Span::styled(
                 " DiskX interactive explorer",
-                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
             )),
             Line::raw(""),
         ];
@@ -1027,7 +1173,10 @@ impl App {
             "  DiskX is read-only: it never deletes or modifies files.",
             Style::default().fg(Color::Gray),
         )));
-        f.render_widget(Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }), inner);
+        f.render_widget(
+            Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false }),
+            inner,
+        );
     }
 
     fn draw_footer(&self, f: &mut Frame, area: Rect) {
@@ -1038,13 +1187,33 @@ impl App {
                 InputMode::None => "",
             };
             Line::from(vec![
-                Span::styled(prompt, Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-                Span::styled(self.input_buf.clone(), Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+                Span::styled(
+                    prompt,
+                    Style::default()
+                        .fg(Color::Yellow)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    self.input_buf.clone(),
+                    Style::default()
+                        .fg(Color::White)
+                        .add_modifier(Modifier::BOLD),
+                ),
                 Span::styled("█", Style::default().fg(Color::Yellow)),
-                Span::styled("   (Enter confirm · Esc close)", Style::default().fg(Color::DarkGray)),
+                Span::styled(
+                    "   (Enter confirm · Esc close)",
+                    Style::default().fg(Color::DarkGray),
+                ),
             ])
-        } else if self.status_until.map(|t| Instant::now() < t).unwrap_or(false) {
-            Line::from(Span::styled(format!(" {}", self.status), Style::default().fg(Color::Yellow)))
+        } else if self
+            .status_until
+            .map(|t| Instant::now() < t)
+            .unwrap_or(false)
+        {
+            Line::from(Span::styled(
+                format!(" {}", self.status),
+                Style::default().fg(Color::Yellow),
+            ))
         } else {
             Line::from(Span::styled(
                 " ↑↓ move · Enter open · Backspace up · s sort · / search · f ext · c clear · Tab view · m info · o explorer · r rescan · ? help · q quit",
@@ -1055,7 +1224,9 @@ impl App {
     }
 
     fn draw_meta_popup(&self, f: &mut Frame, area: Rect) {
-        let Some(idx) = self.selected_entry() else { return };
+        let Some(idx) = self.selected_entry() else {
+            return;
+        };
         let e = &self.res.entries[idx as usize];
         let name = self.res.name(idx);
         let abs = self.res.abs_path(idx);
@@ -1076,22 +1247,48 @@ impl App {
             .border_style(Style::default().fg(Color::Cyan))
             .title(Span::styled(
                 " Metadata (m/Esc to close) ",
-                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
             ));
         let inner_w = w.saturating_sub(4) as usize;
         let mut lines: Vec<Line> = Vec::new();
         let mut kv = |k: &str, v: String| {
             lines.push(Line::from(vec![
                 Span::styled(format!(" {:<14}", k), Style::default().fg(Color::Gray)),
-                Span::styled(truncate(&v, inner_w.saturating_sub(15)), Style::default().fg(Color::White)),
+                Span::styled(
+                    truncate(&v, inner_w.saturating_sub(15)),
+                    Style::default().fg(Color::White),
+                ),
             ]));
         };
         kv("Name", name.to_string());
-        kv("Type", if e.is_dir() { "Directory".to_string() } else { "File".to_string() });
+        kv(
+            "Type",
+            if e.is_dir() {
+                "Directory".to_string()
+            } else {
+                "File".to_string()
+            },
+        );
         kv("Path", abs.to_string_lossy().to_string());
         if e.is_dir() {
-            kv("Subtree size", format!("{} logical  ·  {} allocated", human_size(e.sub_logical), human_size(e.sub_allocated)));
-            kv("Contains", format!("{} files  ·  {} directories", human_count(e.sub_files as u64), human_count(e.sub_dirs.saturating_sub(1) as u64)));
+            kv(
+                "Subtree size",
+                format!(
+                    "{} logical  ·  {} allocated",
+                    human_size(e.sub_logical),
+                    human_size(e.sub_allocated)
+                ),
+            );
+            kv(
+                "Contains",
+                format!(
+                    "{} files  ·  {} directories",
+                    human_count(e.sub_files as u64),
+                    human_count(e.sub_dirs.saturating_sub(1) as u64)
+                ),
+            );
         } else {
             kv("Logical size", human_size(e.logical));
             kv("Allocated size", human_size(e.allocated));
@@ -1099,7 +1296,14 @@ impl App {
         kv("Modified (UTC)", format_filetime(e.modified));
         kv("Created (UTC)", format_filetime(e.created));
         kv("Attributes", attribute_string(e.flags));
-        kv("MFT record", format!("{}{}", e.record, if e.is_link_dup { "  (hard link)" } else { "" }));
+        kv(
+            "MFT record",
+            format!(
+                "{}{}",
+                e.record,
+                if e.is_link_dup { "  (hard link)" } else { "" }
+            ),
+        );
         if !e.is_dir() {
             kv("Extension", extension_label(name));
         }
@@ -1108,23 +1312,17 @@ impl App {
     }
 }
 
-fn event_loop(
-    terminal: &mut Terminal<CrosstermBackend<Stdout>>,
-    app: &mut App,
-) -> io::Result<()> {
+fn event_loop(terminal: &mut Terminal<CrosstermBackend<Stdout>>, app: &mut App) -> io::Result<()> {
     loop {
         terminal.draw(|f| app.draw(f))?;
         if event::poll(Duration::from_millis(200))? {
-            match event::read()? {
-                Event::Key(key) => {
-                    if key.kind == KeyEventKind::Press || key.kind == KeyEventKind::Repeat {
-                        app.handle_key(key.code, key.modifiers);
-                        if app.should_quit {
-                            break;
-                        }
+            if let Event::Key(key) = event::read()? {
+                if key.kind == KeyEventKind::Press || key.kind == KeyEventKind::Repeat {
+                    app.handle_key(key.code, key.modifiers);
+                    if app.should_quit {
+                        break;
                     }
                 }
-                _ => {}
             }
         }
     }
@@ -1179,7 +1377,11 @@ mod tests {
     fn render(app: &mut App, terminal: &mut Terminal<TestBackend>) -> String {
         terminal.draw(|f| app.draw(f)).unwrap();
         let buf = terminal.backend().buffer().clone();
-        buf.content.iter().map(|c| c.symbol()).collect::<Vec<_>>().join("")
+        buf.content
+            .iter()
+            .map(|c| c.symbol())
+            .collect::<Vec<_>>()
+            .join("")
     }
 
     #[test]
@@ -1252,7 +1454,11 @@ mod tests {
 
         // Rescan
         app.rescan();
-        assert!(app.status.contains("Rescan complete"), "status: {}", app.status);
+        assert!(
+            app.status.contains("Rescan complete"),
+            "status: {}",
+            app.status
+        );
 
         // Tiny terminal must not panic
         let mut small = Terminal::new(TestBackend::new(40, 10)).unwrap();

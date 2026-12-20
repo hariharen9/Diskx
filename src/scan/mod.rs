@@ -1,8 +1,8 @@
 //! Scanner orchestration: engine selection, path normalisation, fallback.
 
-pub mod portable;
 #[cfg(windows)]
 pub mod ntfs;
+pub mod portable;
 
 use crate::errors::ScanError;
 use crate::model::ScanResult;
@@ -66,16 +66,15 @@ pub fn display_path(p: &Path) -> String {
 pub fn volume_path(arg: &str) -> Result<PathBuf, ScanError> {
     let t = arg.trim();
     let bytes = t.as_bytes();
-    let letter = if bytes.len() == 1 && bytes[0].is_ascii_alphabetic() {
-        bytes[0] as char
-    } else if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
-        bytes[0] as char
-    } else {
+    let is_drive_letter = bytes.len() == 1 && bytes[0].is_ascii_alphabetic();
+    let has_colon = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
+    if !is_drive_letter && !has_colon {
         return Err(ScanError::Message(format!(
             "invalid volume '{}': expected a drive letter such as C:",
             arg
         )));
-    };
+    }
+    let letter = bytes[0] as char;
     let rest = if bytes.len() >= 2 { &t[2..] } else { "" };
     if !rest.is_empty() && rest != "\\" && rest != "/" {
         return Err(ScanError::Message(format!(
@@ -131,7 +130,8 @@ pub fn scan_path(
                             err, hint
                         );
                         drop(progress);
-                        let p2 = Progress::new(opts.show_progress, "Scanning filesystem (portable)");
+                        let p2 =
+                            Progress::new(opts.show_progress, "Scanning filesystem (portable)");
                         let mut res = portable::scan_portable(&target, is_volume, opts, p2)?;
                         res.meta.warnings.insert(0, msg);
                         Ok(res)

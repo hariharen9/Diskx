@@ -213,7 +213,11 @@ impl Builder {
                     node.flags | nm.flags,
                     if node.is_dir { 0 } else { node.logical },
                     if node.is_dir { 0 } else { node.allocated },
-                    if node.created != 0 { node.created } else { nm.created },
+                    if node.created != 0 {
+                        node.created
+                    } else {
+                        nm.created
+                    },
                     if node.modified != 0 {
                         node.modified
                     } else {
@@ -260,7 +264,7 @@ impl Builder {
 /// This shares the exact record parser and hierarchy builder used by the live
 /// NTFS engine and is used for testing and offline analysis.
 pub fn parse_mft_stream(stream: &[u8], record_size: usize) -> Result<ScanResult, ScanError> {
-    if record_size < 512 || record_size > 65536 {
+    if !(512..=65536).contains(&record_size) {
         return Err(ScanError::Message(format!(
             "invalid MFT record size {}",
             record_size
@@ -341,9 +345,7 @@ fn read_runs_logical(
         let take = ((e - cur) as usize).min(buf.len() - done);
         match r.lcn {
             Some(lcn) => {
-                let disk = lcn
-                    .saturating_mul(cluster)
-                    .saturating_add(cur - s);
+                let disk = lcn.saturating_mul(cluster).saturating_add(cur - s);
                 vol.read_exact_at(disk, &mut buf[done..done + take])?;
             }
             None => {
@@ -437,7 +439,7 @@ pub fn scan_ntfs(
     let sector = vdata.bytes_per_sector;
     let mft_valid_len = vdata.mft_valid_data_length.max(0) as u64;
     let serial = vinfo.serial;
-    if record_size < 512 || record_size > 65536 || cluster == 0 {
+    if !(512..=65536).contains(&record_size) || cluster == 0 {
         return Err(ScanError::Io(format!(
             "unexpected NTFS geometry: record size {}, cluster size {}",
             record_size, cluster

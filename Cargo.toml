@@ -2,8 +2,14 @@
 name = "diskx"
 version = "0.1.0"
 edition = "2021"
+authors = ["hariharen9"]
 description = "High-performance filesystem intelligence CLI (NTFS MFT powered)"
 license = "MIT"
+repository = "https://github.com/hariharen9/Diskx"
+homepage = "https://github.com/hariharen9/Diskx"
+readme = "README.md"
+keywords = ["disk", "ntfs", "mft", "cli", "tui"]
+categories = ["command-line-utilities", "filesystem"]
 
 [[bin]]
 name = "diskx"

@@ -81,8 +81,8 @@ fn sort_files(rows: &mut [FileRow], sort: SortKey) {
                 .cmp(&a.allocated)
                 .then_with(|| a.path.to_lowercase().cmp(&b.path.to_lowercase()))
         }),
-        SortKey::Name => rows.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
-        SortKey::Modified => rows.sort_by(|a, b| b.modified.cmp(&a.modified)),
+        SortKey::Name => rows.sort_by_key(|a| a.name.to_lowercase()),
+        SortKey::Modified => rows.sort_by_key(|a| std::cmp::Reverse(a.modified)),
     }
 }
 
@@ -98,8 +98,8 @@ fn sort_dirs(rows: &mut [DirRow], sort: SortKey) {
                 .cmp(&a.allocated)
                 .then_with(|| a.path.to_lowercase().cmp(&b.path.to_lowercase()))
         }),
-        SortKey::Name => rows.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
-        SortKey::Modified => rows.sort_by(|a, b| b.idx.cmp(&a.idx)),
+        SortKey::Name => rows.sort_by_key(|a| a.name.to_lowercase()),
+        SortKey::Modified => rows.sort_by_key(|a| std::cmp::Reverse(a.idx)),
     }
 }
 
@@ -394,7 +394,7 @@ pub fn find_duplicates(
                 }
             })
             .collect();
-        files.sort_by(|a, b| a.path.to_lowercase().cmp(&b.path.to_lowercase()));
+        files.sort_by_key(|a| a.path.to_lowercase());
         report.total_wasted += size * (files.len() as u64 - 1);
         report.total_duplicate_files += files.len() as u64;
         groups.push(DupGroup {
@@ -406,7 +406,8 @@ pub fn find_duplicates(
     groups.sort_by(|a, b| {
         let wa = a.size * (a.files.len() as u64 - 1);
         let wb = b.size * (b.files.len() as u64 - 1);
-        wb.cmp(&wa).then_with(|| a.files[0].path.cmp(&b.files[0].path))
+        wb.cmp(&wa)
+            .then_with(|| a.files[0].path.cmp(&b.files[0].path))
     });
     report.groups = groups;
     report
@@ -435,8 +436,11 @@ pub fn find_empty(res: &ScanResult, filter: Option<&str>) -> EmptyReport {
         }
     }
     rep.empty_files_total = empty_file_idx.len() as u64;
-    let mut rows: Vec<FileRow> = empty_file_idx.into_iter().map(|i| file_row(res, i)).collect();
-    rows.sort_by(|a, b| a.path.to_lowercase().cmp(&b.path.to_lowercase()));
+    let mut rows: Vec<FileRow> = empty_file_idx
+        .into_iter()
+        .map(|i| file_row(res, i))
+        .collect();
+    rows.sort_by_key(|a| a.path.to_lowercase());
     rep.empty_files = rows;
 
     // All dirs (excluding root) with depth.
@@ -455,8 +459,8 @@ pub fn find_empty(res: &ScanResult, filter: Option<&str>) -> EmptyReport {
             empty_dirs.push(d);
         }
     }
-    empty_dirs.sort_by(|a, b| a.path.to_lowercase().cmp(&b.path.to_lowercase()));
-    leaf_dirs.sort_by(|a, b| a.path.to_lowercase().cmp(&b.path.to_lowercase()));
+    empty_dirs.sort_by_key(|a| a.path.to_lowercase());
+    leaf_dirs.sort_by_key(|a| a.path.to_lowercase());
     rep.empty_dirs_total = empty_dirs.len() as u64;
     rep.leaf_empty_dirs_total = leaf_dirs.len() as u64;
     rep.empty_dirs = empty_dirs;
@@ -505,9 +509,21 @@ pub fn insights(res: &ScanResult) -> Insights {
     let year = 365i64 * 86_400;
     let month = 30i64 * 86_400;
 
-    let size_labels = ["< 1 KB", "1 KB – 1 MB", "1 MB – 100 MB", "100 MB – 1 GB", ">= 1 GB"];
+    let size_labels = [
+        "< 1 KB",
+        "1 KB – 1 MB",
+        "1 MB – 100 MB",
+        "100 MB – 1 GB",
+        ">= 1 GB",
+    ];
     let mut sb: Vec<(u64, u64)> = vec![(0, 0); size_labels.len()];
-    let age_labels = ["< 30 days", "30 days – 1 year", "1 – 3 years", "> 3 years", "unknown"];
+    let age_labels = [
+        "< 30 days",
+        "30 days – 1 year",
+        "1 – 3 years",
+        "> 3 years",
+        "unknown",
+    ];
     let mut ab: Vec<(u64, u64)> = vec![(0, 0); age_labels.len()];
 
     let mut large_idx: Vec<u32> = Vec::new();
@@ -613,7 +629,9 @@ pub fn insights(res: &ScanResult) -> Insights {
         }
         let lname = d.name.to_lowercase();
         let lpath = d.path.to_lowercase();
-        let is_temp = temp_names.iter().any(|t| lname == *t || lname.ends_with(&format!(" {}", t)))
+        let is_temp = temp_names
+            .iter()
+            .any(|t| lname == *t || lname.ends_with(&format!(" {}", t)))
             || lpath.contains("\\appdata\\local\\temp")
             || lpath.contains("\\windows\\temp");
         if is_temp {
@@ -621,10 +639,12 @@ pub fn insights(res: &ScanResult) -> Insights {
             temp_dirs.push(d);
         }
     }
-    temp_dirs.sort_by(|a, b| b.logical.cmp(&a.logical));
+    temp_dirs.sort_by_key(|a| std::cmp::Reverse(a.logical));
     temp_dirs.truncate(20);
 
-    let largest_dir = largest_dirs(res, 1, SortKey::Logical, None).into_iter().next();
+    let largest_dir = largest_dirs(res, 1, SortKey::Logical, None)
+        .into_iter()
+        .next();
 
     Insights {
         large_files,

@@ -73,7 +73,10 @@ fn end_to_end_portable_cli() {
     assert_eq!(dirs[0]["logical_bytes"], 4096);
 
     // Default command when run from inside the directory (no subcommand, no path)
-    let j2 = run_json(&["--json", "--engine", "portable", "--no-progress"], Some(&base));
+    let j2 = run_json(
+        &["--json", "--engine", "portable", "--no-progress"],
+        Some(&base),
+    );
     assert_eq!(j2["sizes"]["logical_bytes"], 7101);
     assert_eq!(j2["meta"]["is_volume"], false);
 
@@ -181,8 +184,19 @@ fn end_to_end_portable_cli() {
     let mut args = vec!["scan", p.as_str(), "--color", "never"];
     args.extend(common);
     let out = run(&args, None);
-    for needle in ["FILESYSTEM ANALYSIS", "LARGEST DIRECTORIES", "LARGEST FILES", "EXTENSIONS", "Portable"] {
-        assert!(out.contains(needle), "missing '{}' in output:\n{}", needle, out);
+    for needle in [
+        "FILESYSTEM ANALYSIS",
+        "LARGEST DIRECTORIES",
+        "LARGEST FILES",
+        "EXTENSIONS",
+        "Portable",
+    ] {
+        assert!(
+            out.contains(needle),
+            "missing '{}' in output:\n{}",
+            needle,
+            out
+        );
     }
 
     // Explicit --engine ntfs must fail clearly when not elevated.
@@ -192,7 +206,11 @@ fn end_to_end_portable_cli() {
         .unwrap();
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        assert!(err.contains("access denied") || err.contains("administrator"), "stderr: {}", err);
+        assert!(
+            err.contains("access denied") || err.contains("administrator"),
+            "stderr: {}",
+            err
+        );
     }
 
     // Cache status / clear should work.
@@ -206,15 +224,23 @@ fn end_to_end_portable_cli() {
 #[test]
 fn preprocess_shortcuts() {
     use diskx::cli::preprocess_args;
-    let f = |v: &[&str]| -> Vec<String> {
-        preprocess_args(v.iter().map(|s| s.to_string()).collect())
-    };
+    let f =
+        |v: &[&str]| -> Vec<String> { preprocess_args(v.iter().map(|s| s.to_string()).collect()) };
     assert_eq!(f(&["diskx"]), vec!["diskx", "scan"]);
     assert_eq!(f(&["diskx", "."]), vec!["diskx", "scan", "."]);
     assert_eq!(f(&["diskx", "--json"]), vec!["diskx", "scan", "--json"]);
-    assert_eq!(f(&["diskx", "--largest", "20"]), vec!["diskx", "largest", "--top", "20"]);
-    assert_eq!(f(&["diskx", "largest", "50", "--sort", "allocated"]), vec!["diskx", "largest", "--top", "50", "--sort", "allocated"]);
-    assert_eq!(f(&["diskx", "largest", "C:\\Games"]), vec!["diskx", "largest", "C:\\Games"]);
+    assert_eq!(
+        f(&["diskx", "--largest", "20"]),
+        vec!["diskx", "largest", "--top", "20"]
+    );
+    assert_eq!(
+        f(&["diskx", "largest", "50", "--sort", "allocated"]),
+        vec!["diskx", "largest", "--top", "50", "--sort", "allocated"]
+    );
+    assert_eq!(
+        f(&["diskx", "largest", "C:\\Games"]),
+        vec!["diskx", "largest", "C:\\Games"]
+    );
     assert_eq!(f(&["diskx", "--tui"]), vec!["diskx", "explore"]);
     assert_eq!(f(&["diskx", "--ext"]), vec!["diskx", "extensions"]);
     assert_eq!(f(&["diskx", "ext", "."]), vec!["diskx", "extensions", "."]);

@@ -7,8 +7,11 @@ fn cache_save_load_roundtrip_and_validation() {
     std::fs::create_dir_all(&dir).unwrap();
     std::env::set_var("LOCALAPPDATA", &dir);
 
-    let data = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/ntfs1-gen2.MFT"))
-        .expect("sample mft");
+    let data = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/ntfs1-gen2.MFT"
+    ))
+    .expect("sample mft");
     let res = parse_mft_stream(&data, 1024).expect("parse");
     let stamp = CacheStamp {
         serial: 0x1234_ABCD,
@@ -28,22 +31,41 @@ fn cache_save_load_roundtrip_and_validation() {
     assert!(loaded.meta.cache_used);
     assert_eq!(loaded.meta.volume_serial, 0x1234_ABCD);
     // Hierarchy must survive the roundtrip.
-    let kids: Vec<String> = loaded.children(0).iter().map(|&i| loaded.name(i).to_string()).collect();
+    let kids: Vec<String> = loaded
+        .children(0)
+        .iter()
+        .map(|&i| loaded.name(i).to_string())
+        .collect();
     assert!(kids.iter().any(|n| n == "RAW"));
     assert!(kids.iter().any(|n| n == "$MFT"));
 
     // Any change in the validation stamp invalidates the cache.
-    assert!(cache::load(CacheStamp { next_usn: 1001, ..stamp }).is_none());
-    assert!(cache::load(CacheStamp { journal_id: 43, ..stamp }).is_none());
+    assert!(cache::load(CacheStamp {
+        next_usn: 1001,
+        ..stamp
+    })
+    .is_none());
+    assert!(cache::load(CacheStamp {
+        journal_id: 43,
+        ..stamp
+    })
+    .is_none());
     assert!(cache::load(CacheStamp { serial: 1, ..stamp }).is_none());
-    assert!(cache::load(CacheStamp { mft_valid_length: 1, ..stamp }).is_none());
+    assert!(cache::load(CacheStamp {
+        mft_valid_length: 1,
+        ..stamp
+    })
+    .is_none());
 
     // Corrupting the payload must invalidate the cache too.
     let mut bytes = std::fs::read(&p).unwrap();
     let last = bytes.len() - 1;
     bytes[last] ^= 0xFF;
     std::fs::write(&p, &bytes).unwrap();
-    assert!(cache::load(stamp).is_none(), "corrupted cache must be rejected");
+    assert!(
+        cache::load(stamp).is_none(),
+        "corrupted cache must be rejected"
+    );
 
     // Re-save, then clear.
     cache::save(&res, stamp, 1_700_000_000).unwrap();

@@ -55,10 +55,7 @@ fn resolve_target(s: &ScanArgs) -> Result<(PathBuf, bool), String> {
         let p = scan::volume_path(v).map_err(|e| e.to_string())?;
         Ok((p, true))
     } else {
-        let p = s
-            .path
-            .clone()
-            .unwrap_or_else(|| PathBuf::from("."));
+        let p = s.path.clone().unwrap_or_else(|| PathBuf::from("."));
         Ok((scan::normalize_path(&p), false))
     }
 }
@@ -130,7 +127,12 @@ fn cmd_largest(c: LargestCmd) -> Result<(), String> {
         if csv_stdout {
             return Err("cannot write both --json and --csv - to stdout".into());
         }
-        print_json(&output::largest_json(&res, &rows, sort, c.scan.filter.as_deref()))?;
+        print_json(&output::largest_json(
+            &res,
+            &rows,
+            sort,
+            c.scan.filter.as_deref(),
+        ))?;
     } else if !csv_stdout {
         output::print_largest(&res, &pal, &rows, sort);
     }
@@ -163,7 +165,11 @@ fn cmd_extensions(c: ExtensionsCmd) -> Result<(), String> {
         if csv_stdout {
             return Err("cannot write both --json and --csv - to stdout".into());
         }
-        print_json(&output::extensions_json(&res, &rows, c.scan.filter.as_deref()))?;
+        print_json(&output::extensions_json(
+            &res,
+            &rows,
+            c.scan.filter.as_deref(),
+        ))?;
     } else if !csv_stdout {
         output::print_extensions(&res, &pal, &rows, c.scan.filter.as_deref());
     }
@@ -175,12 +181,8 @@ fn cmd_duplicates(c: DuplicatesCmd) -> Result<(), String> {
     let res = do_scan(&c.scan)?;
     let csv_stdout = export_csv_if(&res, &c.out)?;
     let progress = util::Progress::new(!c.scan.no_progress, "Finding duplicates");
-    let rep = analysis::find_duplicates(
-        &res,
-        c.min_size,
-        c.scan.filter.as_deref(),
-        Some(&progress),
-    );
+    let rep =
+        analysis::find_duplicates(&res, c.min_size, c.scan.filter.as_deref(), Some(&progress));
     drop(progress);
     if c.out.json {
         if csv_stdout {
@@ -235,7 +237,9 @@ fn cmd_tree(c: TreeCmd) -> Result<(), String> {
     let res = do_scan(&c.scan)?;
     let csv_stdout = export_csv_if(&res, &c.out)?;
     if c.out.json {
-        return Err("tree does not support --json; use `diskx folders --json` or `diskx --json`".into());
+        return Err(
+            "tree does not support --json; use `diskx folders --json` or `diskx --json`".into(),
+        );
     }
     if !csv_stdout {
         output::print_tree(&res, &pal, c.depth, c.scan.top.max(1));
@@ -256,32 +260,35 @@ fn cmd_cache(c: CacheCmd) -> Result<(), String> {
             let n = cache::clear();
             println!("  Removed {} cached snapshot(s).", n);
         }
-        CacheSub::Status => {
-            match cache::cache_dir() {
-                Some(dir) if dir.exists() => {
-                    println!("  Cache directory: {}", dir.display());
-                    let mut any = false;
-                    if let Ok(rd) = std::fs::read_dir(&dir) {
-                        for e in rd.flatten() {
-                            let p = e.path();
-                            if p.extension().and_then(|s| s.to_str()) == Some("dxc") {
-                                let len = e.metadata().map(|m| m.len()).unwrap_or(0);
-                                println!(
-                                    "    {}  {}",
-                                    p.file_name().unwrap_or_default().to_string_lossy(),
-                                    human_size(len)
-                                );
-                                any = true;
-                            }
+        CacheSub::Status => match cache::cache_dir() {
+            Some(dir) if dir.exists() => {
+                println!("  Cache directory: {}", dir.display());
+                let mut any = false;
+                if let Ok(rd) = std::fs::read_dir(&dir) {
+                    for e in rd.flatten() {
+                        let p = e.path();
+                        if p.extension().and_then(|s| s.to_str()) == Some("dxc") {
+                            let len = e.metadata().map(|m| m.len()).unwrap_or(0);
+                            println!(
+                                "    {}  {}",
+                                p.file_name().unwrap_or_default().to_string_lossy(),
+                                human_size(len)
+                            );
+                            any = true;
                         }
                     }
-                    if !any {
-                        println!("    (empty)");
-                    }
                 }
-                _ => println!("  No cache directory exists yet ({}).", cache::cache_dir().map(|d| d.display().to_string()).unwrap_or_default()),
+                if !any {
+                    println!("    (empty)");
+                }
             }
-        }
+            _ => println!(
+                "  No cache directory exists yet ({}).",
+                cache::cache_dir()
+                    .map(|d| d.display().to_string())
+                    .unwrap_or_default()
+            ),
+        },
     }
     Ok(())
 }
@@ -371,15 +378,28 @@ fn cmd_info(c: InfoCmd) -> Result<(), String> {
     }
     println!();
     println!("  {}", pal.header("DISKX  ·  VOLUME / FILESYSTEM INFO"));
-    println!("  {}", pal.gray(&"─".repeat(format::term_width().saturating_sub(4))));
+    println!(
+        "  {}",
+        pal.gray(&"─".repeat(format::term_width().saturating_sub(4)))
+    );
     let kv = |k: &str, v: String| println!("  {}  {}", pal.gray(&format::pad(k, 20, false)), v);
     kv("Path", pal.bold(&scan::display_path(&target)));
-    kv("Type", if target.is_dir() { "directory".into() } else { "file".into() });
+    kv(
+        "Type",
+        if target.is_dir() {
+            "directory".into()
+        } else {
+            "file".into()
+        },
+    );
     if let Some(id) = file_id {
         kv("File ID (MFT record)", format!("{}", id));
     }
     if !vinfo.drive.is_empty() {
-        kv("Volume", format!("{}  {}", pal.bold(&vinfo.drive), vinfo.filesystem));
+        kv(
+            "Volume",
+            format!("{}  {}", pal.bold(&vinfo.drive), vinfo.filesystem),
+        );
         kv("Serial", format!("{:08X}", vinfo.serial));
         if vinfo.total_bytes > 0 {
             kv(
@@ -406,7 +426,8 @@ fn cmd_info(c: InfoCmd) -> Result<(), String> {
             format!(
                 "{} records ({} bytes each)  ·  valid data {}  ·  start LCN {}",
                 format::human_count(
-                    (d.mft_valid_data_length / d.bytes_per_file_record_segment.max(1) as i64) as u64
+                    (d.mft_valid_data_length / d.bytes_per_file_record_segment.max(1) as i64)
+                        as u64
                 ),
                 d.bytes_per_file_record_segment,
                 human_size(d.mft_valid_data_length.max(0) as u64),
@@ -425,7 +446,9 @@ fn cmd_info(c: InfoCmd) -> Result<(), String> {
     if mft_available {
         kv(
             "MFT engine",
-            pal.green("available (running with volume access) — `diskx` will use direct $MFT scanning"),
+            pal.green(
+                "available (running with volume access) — `diskx` will use direct $MFT scanning",
+            ),
         );
     } else {
         kv(

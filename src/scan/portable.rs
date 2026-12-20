@@ -107,7 +107,7 @@ fn walk_dir(dir: &Path, parent_idx: u32, ctx: &Ctx) {
             0
         } else {
             let c = ctx.cluster.max(1);
-            ((logical + c - 1) / c) * c
+            logical.div_ceil(c) * c
         };
         let recurse = if is_dir && !reparse {
             Some(ent.path())

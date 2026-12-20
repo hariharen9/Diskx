@@ -13,7 +13,12 @@ fn parses_small_real_mft_sample() {
         .map(|&i| res.name(i).to_string())
         .collect();
     for expected in ["$MFT", "$Extend", "RAW", "Compressed", "Encrypted"] {
-        assert!(names.iter().any(|n| n == expected), "missing {} in {:?}", expected, names);
+        assert!(
+            names.iter().any(|n| n == expected),
+            "missing {} in {:?}",
+            expected,
+            names
+        );
     }
     // Directory hierarchy must be reconstructed from parent references.
     let raw_dir = res
@@ -41,7 +46,10 @@ fn parses_small_real_mft_sample() {
         .expect("compressed logo");
     let e = &res.entries[logo as usize];
     assert_eq!(e.logical, 2205);
-    assert_eq!(e.allocated, 2560, "compressed size should be used for allocated");
+    assert_eq!(
+        e.allocated, 2560,
+        "compressed size should be used for allocated"
+    );
     // Resident tiny file has logical size and zero cluster allocation.
     let resident = res
         .children(0)

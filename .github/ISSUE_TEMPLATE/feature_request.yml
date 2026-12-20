@@ -1,0 +1,44 @@
+name: Feature request
+description: Suggest a new feature or improvement for DiskX
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the use case or pain point.
+      placeholder: "When analysing ..., I want to ..."
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behaviour, command syntax, or output you would like.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any other approaches or tools you have in mind.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Scanning engine (NTFS MFT / portable)
+        - CLI / output / JSON / CSV
+        - TUI
+        - Analysis (duplicates, insights, etc.)
+        - Cache
+        - Install / distribution / docs
+        - Other
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and discussions to avoid duplicates
+          required: true

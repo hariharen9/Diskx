@@ -237,19 +237,20 @@ pub enum CacheSub {
 
 pub fn parse_size_arg(s: &str) -> Result<u64, String> {
     let t = s.trim().to_lowercase();
-    let (num, mult): (&str, u64) = if let Some(x) = t.strip_suffix("tb").or_else(|| t.strip_suffix('t')) {
-        (x, 1024u64.pow(4))
-    } else if let Some(x) = t.strip_suffix("gb").or_else(|| t.strip_suffix('g')) {
-        (x, 1024u64.pow(3))
-    } else if let Some(x) = t.strip_suffix("mb").or_else(|| t.strip_suffix('m')) {
-        (x, 1024u64.pow(2))
-    } else if let Some(x) = t.strip_suffix("kb").or_else(|| t.strip_suffix('k')) {
-        (x, 1024)
-    } else if let Some(x) = t.strip_suffix('b') {
-        (x, 1)
-    } else {
-        (t.as_str(), 1)
-    };
+    let (num, mult): (&str, u64) =
+        if let Some(x) = t.strip_suffix("tb").or_else(|| t.strip_suffix('t')) {
+            (x, 1024u64.pow(4))
+        } else if let Some(x) = t.strip_suffix("gb").or_else(|| t.strip_suffix('g')) {
+            (x, 1024u64.pow(3))
+        } else if let Some(x) = t.strip_suffix("mb").or_else(|| t.strip_suffix('m')) {
+            (x, 1024u64.pow(2))
+        } else if let Some(x) = t.strip_suffix("kb").or_else(|| t.strip_suffix('k')) {
+            (x, 1024)
+        } else if let Some(x) = t.strip_suffix('b') {
+            (x, 1)
+        } else {
+            (t.as_str(), 1)
+        };
     let v: f64 = num
         .trim()
         .parse()
@@ -276,8 +277,21 @@ pub fn preprocess_args(args: Vec<String>) -> Vec<String> {
         return args;
     }
     let known = [
-        "scan", "largest", "folders", "extensions", "ext", "duplicates", "dupes", "empty",
-        "insights", "tree", "explore", "tui", "info", "cache", "help",
+        "scan",
+        "largest",
+        "folders",
+        "extensions",
+        "ext",
+        "duplicates",
+        "dupes",
+        "empty",
+        "insights",
+        "tree",
+        "explore",
+        "tui",
+        "info",
+        "cache",
+        "help",
     ];
     if known.contains(&first) {
         let cmd = match first {

@@ -48,12 +48,12 @@ impl<'a> Reader<'a> {
         self.take(1).map(|s| s[0])
     }
     fn u32(&mut self) -> Option<u32> {
-        self.take(4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+        self.take(4)
+            .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
     }
     fn u64(&mut self) -> Option<u64> {
-        self.take(8).map(|s| {
-            u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]])
-        })
+        self.take(8)
+            .map(|s| u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]))
     }
     fn i64(&mut self) -> Option<i64> {
         self.u64().map(|v| v as i64)
@@ -68,13 +68,8 @@ pub struct CacheStamp {
     pub next_usn: i64,
 }
 
-pub fn save(
-    res: &ScanResult,
-    stamp: CacheStamp,
-    saved_at: u64,
-) -> std::io::Result<PathBuf> {
-    let path = cache_path(stamp.serial)
-        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::Other, "no LOCALAPPDATA"))?;
+pub fn save(res: &ScanResult, stamp: CacheStamp, saved_at: u64) -> std::io::Result<PathBuf> {
+    let path = cache_path(stamp.serial).ok_or_else(|| std::io::Error::other("no LOCALAPPDATA"))?;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }

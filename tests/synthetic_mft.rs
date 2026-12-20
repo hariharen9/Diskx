@@ -85,7 +85,11 @@ fn data_nonresident_attr(
     attr_flags: u16,
     runs: &[u8],
 ) -> Vec<u8> {
-    let header_len = if compressed.is_some() { 0x48usize } else { 0x40usize };
+    let header_len = if compressed.is_some() {
+        0x48usize
+    } else {
+        0x40usize
+    };
     let attr_len = align8(header_len + runs.len());
     let mut a = vec![0u8; attr_len];
     put_u32(&mut a, 0, 0x80);
@@ -228,28 +232,65 @@ fn hard_links_dos_names_and_deleted_records() {
 
     let mut found: Vec<(String, u64, bool)> = Vec::new();
     for i in 0..res.entries.len() as u32 {
-        found.push((res.name(i).to_string(), res.entries[i as usize].record, res.entries[i as usize].is_link_dup));
+        found.push((
+            res.name(i).to_string(),
+            res.entries[i as usize].record,
+            res.entries[i as usize].is_link_dup,
+        ));
     }
-    assert!(found.iter().any(|(n, r, dup)| n == "shared.bin" && *r == 100 && !*dup));
-    assert!(found.iter().any(|(n, r, dup)| n == "linked.bin" && *r == 100 && *dup));
-    assert!(!found.iter().any(|(n, _, _)| n == "SHARED~1.BIN"), "DOS name should be filtered");
-    assert!(!found.iter().any(|(n, _, _)| n == "ghost.txt"), "deleted record should be skipped");
+    assert!(found
+        .iter()
+        .any(|(n, r, dup)| n == "shared.bin" && *r == 100 && !*dup));
+    assert!(found
+        .iter()
+        .any(|(n, r, dup)| n == "linked.bin" && *r == 100 && *dup));
+    assert!(
+        !found.iter().any(|(n, _, _)| n == "SHARED~1.BIN"),
+        "DOS name should be filtered"
+    );
+    assert!(
+        !found.iter().any(|(n, _, _)| n == "ghost.txt"),
+        "deleted record should be skipped"
+    );
     assert!(!found.iter().any(|(n, _, _)| n == "DirA" && false));
 
     // Both links must be reachable: one under root, one under DirA.
-    let root_kids: Vec<String> = res.children(0).iter().map(|&i| res.name(i).to_string()).collect();
+    let root_kids: Vec<String> = res
+        .children(0)
+        .iter()
+        .map(|&i| res.name(i).to_string())
+        .collect();
     assert!(root_kids.contains(&"shared.bin".to_string()));
     assert!(root_kids.contains(&"DirA".to_string()));
-    let dir_a_idx = res.children(0).into_iter().find(|&i| res.name(i) == "DirA").unwrap();
-    let dir_kids: Vec<String> = res.children(dir_a_idx).iter().map(|&i| res.name(i).to_string()).collect();
+    let dir_a_idx = res
+        .children(0)
+        .into_iter()
+        .find(|&i| res.name(i) == "DirA")
+        .unwrap();
+    let dir_kids: Vec<String> = res
+        .children(dir_a_idx)
+        .iter()
+        .map(|&i| res.name(i).to_string())
+        .collect();
     assert_eq!(dir_kids, vec!["linked.bin".to_string()]);
 
     // Logical size is counted per link, physical allocation once.
-    assert_eq!(res.file_count(), 2, "apparent file entries include both hard links");
+    assert_eq!(
+        res.file_count(),
+        2,
+        "apparent file entries include both hard links"
+    );
     assert_eq!(res.unique_files, 1);
     assert_eq!(res.total_logical(), 10_000, "5000 per link, two links");
-    assert_eq!(res.total_allocated(), 8192, "apparent allocated sums both links");
-    assert_eq!(res.unique_allocated, 4096, "unique allocation counts record 100 once");
+    assert_eq!(
+        res.total_allocated(),
+        8192,
+        "apparent allocated sums both links"
+    );
+    assert_eq!(
+        res.unique_allocated, 4096,
+        "unique allocation counts record 100 once"
+    );
 }
 
 #[test]
@@ -269,7 +310,15 @@ fn extension_record_attribute_list_merges_data_extents() {
     let ext = build_record(
         0x01,
         200,
-        &[data_nonresident_attr(8, 9, 0, 4096, None, 0, &[0x11, 0x01, 0x30])],
+        &[data_nonresident_attr(
+            8,
+            9,
+            0,
+            4096,
+            None,
+            0,
+            &[0x11, 0x01, 0x30],
+        )],
     );
     let stream = stream_of(vec![(5, root), (200, base), (201, ext)]);
     let res = parse_mft_stream(&stream, 1024).expect("parse");
@@ -279,7 +328,11 @@ fn extension_record_attribute_list_merges_data_extents() {
     let e = &res.entries[idx as usize];
     assert_eq!(e.logical, 5000);
     assert_eq!(e.allocated, 8192, "both DATA extents must be summed");
-    assert_eq!(res.entries.len(), 2, "extension record must not appear as a file");
+    assert_eq!(
+        res.entries.len(),
+        2,
+        "extension record must not appear as a file"
+    );
 }
 
 #[test]
@@ -304,7 +357,10 @@ fn compressed_sparse_and_resident_sizes() {
     let resident = build_record(
         0x01,
         0,
-        &[file_name_attr(5, "tiny.txt", 1, 0x20), data_resident_attr(b"hello world")],
+        &[
+            file_name_attr(5, "tiny.txt", 1, 0x20),
+            data_resident_attr(b"hello world"),
+        ],
     );
     // File with an alternate data stream: main stream 1000 bytes/4096 allocated,
     // ADS adds 4096 allocated clusters without changing the logical size.
@@ -326,7 +382,9 @@ fn compressed_sparse_and_resident_sizes() {
     ]);
     let res = parse_mft_stream(&stream, 1024).expect("parse");
     let find = |name: &str| -> &diskx::model::Entry {
-        let idx = (0..res.entries.len() as u32).find(|&i| res.name(i) == name).unwrap();
+        let idx = (0..res.entries.len() as u32)
+            .find(|&i| res.name(i) == name)
+            .unwrap();
         &res.entries[idx as usize]
     };
     let c = find("comp.dat");
@@ -361,7 +419,9 @@ fn fixups_restore_sector_end_bytes_and_detect_mismatch() {
 #[test]
 fn data_run_decoding_handles_positive_negative_and_sparse_runs() {
     let root = build_record(0x03, 0, &[file_name_attr(5, ".", 3, 0x10)]);
-    let runs = [0x21u8, 0x04, 0x10, 0x00, 0x11, 0x02, 0x05, 0x01, 0x03, 0x11, 0x01, 0xFB];
+    let runs = [
+        0x21u8, 0x04, 0x10, 0x00, 0x11, 0x02, 0x05, 0x01, 0x03, 0x11, 0x01, 0xFB,
+    ];
     let rec = build_record(
         0x01,
         0,

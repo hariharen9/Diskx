@@ -1,5 +1,11 @@
 # DiskX
 
+[![CI](https://github.com/hariharen9/Diskx/actions/workflows/ci.yml/badge.svg)](https://github.com/hariharen9/Diskx/actions/workflows/ci.yml)
+[![GitHub release](https://img.shields.io/github/v/release/hariharen9/Diskx?include_prereleases&sort=semver)](https://github.com/hariharen9/Diskx/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-lightgrey.svg)](#engines-and-elevation)
+[![Rust](https://img.shields.io/badge/rust-2021-orange.svg)](Cargo.toml)
+
 **High-performance filesystem intelligence CLI for Windows.**
 
 DiskX tells you what is consuming storage — fast. On NTFS volumes it reads the Master File Table (`$MFT`) directly (the technique behind WizTree) instead of walking directories, reconstructs the full directory hierarchy, and reports logical vs. allocated sizes. When raw volume access is unavailable (not elevated, non-NTFS, other platforms) it falls back to a fast parallel portable scanner and tells you exactly which engine was used.
@@ -239,7 +245,7 @@ cargo test
 
 The suite covers:
 
-- Real `$MFT` sample parsing (`tests/data/ntfs1-gen2.MFT`, from the `omerbenamram/mft` sample set) — hierarchy, compressed sizes, resident files.
+- Real `$MFT` sample parsing (`tests/data/ntfs1-gen2.MFT`, from the `omerbenamram/mft` project, Apache-2.0) — hierarchy, compressed sizes, resident files.
 - Optional large real `$MFT` sample (set `DISKX_BIG_MFT` to a `$MFT` image path).
 - Synthetic MFT records: hard links, DOS-name filtering, deleted records, `$ATTRIBUTE_LIST` extension records, compressed/sparse/resident data, alternate data streams, fixups, data-run decoding with negative offsets and sparse runs.
 - Cache save/load roundtrip, stamp validation and corruption rejection.
@@ -281,4 +287,30 @@ src/
         ├── volume.rs  CreateFileW/DeviceIoControl/ReadFile wrappers, volume info
         ├── mft.rs     FILE record parser (fixups, attributes, data runs)
         └── mod.rs     MFT streaming, hierarchy builder, target subtree, cache
+
+.github/
+├── workflows/ci.yml       CI: fmt, clippy (-D warnings), tests, release build
+├── workflows/release.yml  Tag-triggered release: builds and uploads diskx.exe
+├── ISSUE_TEMPLATE/        Bug report / feature request forms
+├── PULL_REQUEST_TEMPLATE.md
+└── dependabot.yml         Weekly Cargo + GitHub Actions updates
 ```
+
+---
+
+## License
+
+DiskX is open source under the [MIT License](LICENSE). You are free to use, modify and distribute it, including commercially, with attribution.
+
+## Contributing
+
+Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, coding guidelines and PR checks.
+
+- [Code of Conduct](CODE_OF_CONDUCT.md) (Contributor Covenant 2.1)
+- [Security Policy](SECURITY.md) — report vulnerabilities privately via GitHub Security Advisories
+- [Changelog](CHANGELOG.md) — release history (Keep a Changelog / SemVer)
+- [Issue templates](https://github.com/hariharen9/Diskx/issues/new/choose) — bug reports and feature requests
+
+## Credits
+
+- Test sample `tests/data/ntfs1-gen2.MFT` from the [omerbenamram/mft](https://github.com/omerbenamram/mft) project (Apache-2.0).

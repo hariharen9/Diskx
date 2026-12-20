@@ -47,7 +47,15 @@ fn print_table(pal: &Palette, cols: &[TableCol], rows: &[Vec<String>]) {
     }
     println!("{}", paint(pal, "1;36", &header));
     let total_w: usize = widths.iter().sum::<usize>() + 2 * cols.len().saturating_sub(1);
-    println!("{}{}", indent, paint(pal, "2", &"─".repeat(total_w.min(term_width().saturating_sub(4)))));
+    println!(
+        "{}{}",
+        indent,
+        paint(
+            pal,
+            "2",
+            &"─".repeat(total_w.min(term_width().saturating_sub(4)))
+        )
+    );
     for row in rows {
         let mut line = String::from(indent);
         for (i, c) in cols.iter().enumerate() {
@@ -213,7 +221,11 @@ pub fn print_summary(
     };
     kv(
         "Engine",
-        format!("{}  {}", pal.cyan(m.source.label()), pal.gray(&engine_detail)),
+        format!(
+            "{}  {}",
+            pal.cyan(m.source.label()),
+            pal.gray(&engine_detail)
+        ),
     );
     if m.total_bytes > 0 {
         let used = m.total_bytes.saturating_sub(m.free_bytes);
@@ -231,7 +243,11 @@ pub fn print_summary(
     }
     kv(
         "Total size",
-        format!("{}  {}", pal.green(&human_size(res.total_logical())), pal.gray("logical")),
+        format!(
+            "{}  {}",
+            pal.green(&human_size(res.total_logical())),
+            pal.gray("logical")
+        ),
     );
     let alloc_note = if m.allocated_estimated {
         pal.yellow("  (estimated)")
@@ -270,7 +286,10 @@ pub fn print_summary(
     );
     let secs = m.duration_ms as f64 / 1000.0;
     let rate = if secs > 0.0 {
-        format!("  ·  {} files/s", human_count((res.file_count() as f64 / secs) as u64))
+        format!(
+            "  ·  {} files/s",
+            human_count((res.file_count() as f64 / secs) as u64)
+        )
     } else {
         String::new()
     };
@@ -286,7 +305,10 @@ pub fn print_summary(
         notes.push(format!("{} reparse points", human_count(m.reparse_points)));
     }
     if m.skipped_errors > 0 {
-        notes.push(format!("{} unreadable entries", human_count(m.skipped_errors)));
+        notes.push(format!(
+            "{} unreadable entries",
+            human_count(m.skipped_errors)
+        ));
     }
     if !notes.is_empty() {
         kv("Notes", notes.join("  ·  "));
@@ -297,15 +319,12 @@ pub fn print_summary(
     if let Some(f) = filter {
         let (fc, fl, fa) = filtered_totals(res, f);
         println!(
-            "  {} {}",
+            "  {} \"{}\" matches {} files, {} logical, {} allocated (file listings filtered; totals above are full scan)",
             pal.yellow("Filter"),
-            format!(
-                "\"{}\" matches {} files, {} logical, {} allocated (file listings filtered; totals above are full scan)",
-                f,
-                human_count(fc),
-                human_size(fl),
-                human_size(fa)
-            )
+            f,
+            human_count(fc),
+            human_size(fl),
+            human_size(fa)
         );
     }
     println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
@@ -334,11 +353,31 @@ pub fn print_summary(
         print_table(
             pal,
             &[
-                TableCol { title: "DIRECTORY", right: false, color: "36" },
-                TableCol { title: "SIZE", right: true, color: "32" },
-                TableCol { title: "SHARE", right: true, color: "0" },
-                TableCol { title: "", right: false, color: "33" },
-                TableCol { title: "FILES", right: true, color: "0" },
+                TableCol {
+                    title: "DIRECTORY",
+                    right: false,
+                    color: "36",
+                },
+                TableCol {
+                    title: "SIZE",
+                    right: true,
+                    color: "32",
+                },
+                TableCol {
+                    title: "SHARE",
+                    right: true,
+                    color: "0",
+                },
+                TableCol {
+                    title: "",
+                    right: false,
+                    color: "33",
+                },
+                TableCol {
+                    title: "FILES",
+                    right: true,
+                    color: "0",
+                },
             ],
             &rows,
         );
@@ -354,7 +393,11 @@ pub fn print_summary(
         let rows: Vec<Vec<String>> = files
             .iter()
             .map(|f| {
-                let path = if f.path.is_empty() { f.name.clone() } else { f.path.clone() };
+                let path = if f.path.is_empty() {
+                    f.name.clone()
+                } else {
+                    f.path.clone()
+                };
                 vec![
                     human_size(f.logical),
                     human_size(f.allocated),
@@ -366,10 +409,26 @@ pub fn print_summary(
         print_table(
             pal,
             &[
-                TableCol { title: "SIZE", right: true, color: "32" },
-                TableCol { title: "ALLOCATED", right: true, color: "0" },
-                TableCol { title: "MODIFIED (UTC)", right: false, color: "2" },
-                TableCol { title: "PATH", right: false, color: "36" },
+                TableCol {
+                    title: "SIZE",
+                    right: true,
+                    color: "32",
+                },
+                TableCol {
+                    title: "ALLOCATED",
+                    right: true,
+                    color: "0",
+                },
+                TableCol {
+                    title: "MODIFIED (UTC)",
+                    right: false,
+                    color: "2",
+                },
+                TableCol {
+                    title: "PATH",
+                    right: false,
+                    color: "36",
+                },
             ],
             &rows,
         );
@@ -400,16 +459,39 @@ pub fn print_summary(
         print_table(
             pal,
             &[
-                TableCol { title: "EXTENSION", right: false, color: "36" },
-                TableCol { title: "FILES", right: true, color: "0" },
-                TableCol { title: "SIZE", right: true, color: "32" },
-                TableCol { title: "SHARE", right: true, color: "0" },
-                TableCol { title: "", right: false, color: "33" },
+                TableCol {
+                    title: "EXTENSION",
+                    right: false,
+                    color: "36",
+                },
+                TableCol {
+                    title: "FILES",
+                    right: true,
+                    color: "0",
+                },
+                TableCol {
+                    title: "SIZE",
+                    right: true,
+                    color: "32",
+                },
+                TableCol {
+                    title: "SHARE",
+                    right: true,
+                    color: "0",
+                },
+                TableCol {
+                    title: "",
+                    right: false,
+                    color: "33",
+                },
             ],
             &rows,
         );
         if exts.len() > 12 {
-            println!("  {}", pal.gray(&format!("… and {} more extensions", exts.len() - 12)));
+            println!(
+                "  {}",
+                pal.gray(&format!("… and {} more extensions", exts.len() - 12))
+            );
         }
     }
     println!();
@@ -424,7 +506,12 @@ pub fn print_summary(
 // largest
 // ---------------------------------------------------------------------------
 
-pub fn largest_json(res: &ScanResult, rows: &[FileRow], sort: SortKey, filter: Option<&str>) -> Value {
+pub fn largest_json(
+    res: &ScanResult,
+    rows: &[FileRow],
+    sort: SortKey,
+    filter: Option<&str>,
+) -> Value {
     json!({
         "schema": SCHEMA,
         "command": "largest",
@@ -441,7 +528,11 @@ pub fn print_largest(res: &ScanResult, pal: &Palette, rows: &[FileRow], sort: So
     println!(
         "  {}  {}",
         pal.header("LARGEST FILES"),
-        pal.gray(&format!("· {} · {}", res.meta.target, format!("{:?}", sort).to_lowercase()))
+        pal.gray(&format!(
+            "· {} · {}",
+            res.meta.target,
+            format!("{:?}", sort).to_lowercase()
+        ))
     );
     println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
     if rows.is_empty() {
@@ -453,7 +544,11 @@ pub fn print_largest(res: &ScanResult, pal: &Palette, rows: &[FileRow], sort: So
         .iter()
         .enumerate()
         .map(|(i, f)| {
-            let path = if f.path.is_empty() { f.name.clone() } else { f.path.clone() };
+            let path = if f.path.is_empty() {
+                f.name.clone()
+            } else {
+                f.path.clone()
+            };
             vec![
                 format!("{}", i + 1),
                 human_size(f.logical),
@@ -466,11 +561,31 @@ pub fn print_largest(res: &ScanResult, pal: &Palette, rows: &[FileRow], sort: So
     print_table(
         pal,
         &[
-            TableCol { title: "#", right: true, color: "2" },
-            TableCol { title: "SIZE", right: true, color: "32" },
-            TableCol { title: "ALLOCATED", right: true, color: "0" },
-            TableCol { title: "MODIFIED (UTC)", right: false, color: "2" },
-            TableCol { title: "PATH", right: false, color: "36" },
+            TableCol {
+                title: "#",
+                right: true,
+                color: "2",
+            },
+            TableCol {
+                title: "SIZE",
+                right: true,
+                color: "32",
+            },
+            TableCol {
+                title: "ALLOCATED",
+                right: true,
+                color: "0",
+            },
+            TableCol {
+                title: "MODIFIED (UTC)",
+                right: false,
+                color: "2",
+            },
+            TableCol {
+                title: "PATH",
+                right: false,
+                color: "36",
+            },
         ],
         &table,
     );
@@ -492,7 +607,12 @@ pub fn print_largest(res: &ScanResult, pal: &Palette, rows: &[FileRow], sort: So
 // folders
 // ---------------------------------------------------------------------------
 
-pub fn folders_json(res: &ScanResult, rows: &[DirRow], depth: Option<usize>, sort: SortKey) -> Value {
+pub fn folders_json(
+    res: &ScanResult,
+    rows: &[DirRow],
+    depth: Option<usize>,
+    sort: SortKey,
+) -> Value {
     json!({
         "schema": SCHEMA,
         "command": "folders",
@@ -503,7 +623,13 @@ pub fn folders_json(res: &ScanResult, rows: &[DirRow], depth: Option<usize>, sor
     })
 }
 
-pub fn print_folders(res: &ScanResult, pal: &Palette, rows: &[DirRow], depth: Option<usize>, sort: SortKey) {
+pub fn print_folders(
+    res: &ScanResult,
+    pal: &Palette,
+    rows: &[DirRow],
+    depth: Option<usize>,
+    sort: SortKey,
+) {
     let w = term_width();
     println!();
     let subtitle = match depth {
@@ -542,13 +668,41 @@ pub fn print_folders(res: &ScanResult, pal: &Palette, rows: &[DirRow], depth: Op
     print_table(
         pal,
         &[
-            TableCol { title: "#", right: true, color: "2" },
-            TableCol { title: "SIZE", right: true, color: "32" },
-            TableCol { title: "ALLOCATED", right: true, color: "0" },
-            TableCol { title: "SHARE", right: true, color: "0" },
-            TableCol { title: "", right: false, color: "33" },
-            TableCol { title: "FILES", right: true, color: "0" },
-            TableCol { title: "PATH", right: false, color: "36" },
+            TableCol {
+                title: "#",
+                right: true,
+                color: "2",
+            },
+            TableCol {
+                title: "SIZE",
+                right: true,
+                color: "32",
+            },
+            TableCol {
+                title: "ALLOCATED",
+                right: true,
+                color: "0",
+            },
+            TableCol {
+                title: "SHARE",
+                right: true,
+                color: "0",
+            },
+            TableCol {
+                title: "",
+                right: false,
+                color: "33",
+            },
+            TableCol {
+                title: "FILES",
+                right: true,
+                color: "0",
+            },
+            TableCol {
+                title: "PATH",
+                right: false,
+                color: "36",
+            },
         ],
         &table,
     );
@@ -604,12 +758,36 @@ pub fn print_extensions(res: &ScanResult, pal: &Palette, rows: &[ExtRow], filter
     print_table(
         pal,
         &[
-            TableCol { title: "EXTENSION", right: false, color: "36" },
-            TableCol { title: "FILES", right: true, color: "0" },
-            TableCol { title: "SIZE", right: true, color: "32" },
-            TableCol { title: "ALLOCATED", right: true, color: "0" },
-            TableCol { title: "SHARE", right: true, color: "0" },
-            TableCol { title: "", right: false, color: "33" },
+            TableCol {
+                title: "EXTENSION",
+                right: false,
+                color: "36",
+            },
+            TableCol {
+                title: "FILES",
+                right: true,
+                color: "0",
+            },
+            TableCol {
+                title: "SIZE",
+                right: true,
+                color: "32",
+            },
+            TableCol {
+                title: "ALLOCATED",
+                right: true,
+                color: "0",
+            },
+            TableCol {
+                title: "SHARE",
+                right: true,
+                color: "0",
+            },
+            TableCol {
+                title: "",
+                right: false,
+                color: "33",
+            },
         ],
         &table,
     );
@@ -620,7 +798,12 @@ pub fn print_extensions(res: &ScanResult, pal: &Palette, rows: &[ExtRow], filter
 // duplicates
 // ---------------------------------------------------------------------------
 
-pub fn duplicates_json(res: &ScanResult, rep: &DupReport, min_size: u64, filter: Option<&str>) -> Value {
+pub fn duplicates_json(
+    res: &ScanResult,
+    rep: &DupReport,
+    min_size: u64,
+    filter: Option<&str>,
+) -> Value {
     json!({
         "schema": SCHEMA,
         "command": "duplicates",
@@ -699,11 +882,18 @@ pub fn print_duplicates(res: &ScanResult, pal: &Palette, rep: &DupReport, show_g
             pal.gray("·"),
             pal.bold(&human_size(g.size)),
             pal.gray("each ·"),
-            pal.yellow(&format!("{} reclaimable", human_size(g.size * (g.files.len() as u64 - 1))))
+            pal.yellow(&format!(
+                "{} reclaimable",
+                human_size(g.size * (g.files.len() as u64 - 1))
+            ))
         );
         println!(
             "  {}",
-            pal.gray(&format!("blake3 {}  ·  {} copies", &g.hash[..16.min(g.hash.len())], g.files.len()))
+            pal.gray(&format!(
+                "blake3 {}  ·  {} copies",
+                &g.hash[..16.min(g.hash.len())],
+                g.files.len()
+            ))
         );
         for f in &g.files {
             let path = if f.path.is_empty() { &f.name } else { &f.path };
@@ -773,20 +963,35 @@ pub fn print_empty(res: &ScanResult, pal: &Palette, rep: &EmptyReport, limit: us
             .iter()
             .take(limit)
             .map(|f| {
-                let path = if f.path.is_empty() { f.name.clone() } else { f.path.clone() };
+                let path = if f.path.is_empty() {
+                    f.name.clone()
+                } else {
+                    f.path.clone()
+                };
                 vec![format_filetime(f.modified), truncate(&path, path_w)]
             })
             .collect();
         print_table(
             pal,
             &[
-                TableCol { title: "MODIFIED (UTC)", right: false, color: "2" },
-                TableCol { title: "PATH", right: false, color: "36" },
+                TableCol {
+                    title: "MODIFIED (UTC)",
+                    right: false,
+                    color: "2",
+                },
+                TableCol {
+                    title: "PATH",
+                    right: false,
+                    color: "36",
+                },
             ],
             &table,
         );
         if rep.empty_files.len() > limit {
-            println!("  {}", pal.gray(&format!("… and {} more", rep.empty_files.len() - limit)));
+            println!(
+                "  {}",
+                pal.gray(&format!("… and {} more", rep.empty_files.len() - limit))
+            );
         }
     }
     section(pal, "EMPTY DIRECTORIES (subtree contains no files)");
@@ -801,7 +1006,11 @@ pub fn print_empty(res: &ScanResult, pal: &Palette, rep: &EmptyReport, limit: us
             .map(|d| {
                 let leaf = res.entries[d.idx as usize].first_child == NONE;
                 vec![
-                    if leaf { "leaf".to_string() } else { "nested".to_string() },
+                    if leaf {
+                        "leaf".to_string()
+                    } else {
+                        "nested".to_string()
+                    },
                     format!("{}", d.depth),
                     truncate(&d.path, path_w),
                 ]
@@ -810,14 +1019,29 @@ pub fn print_empty(res: &ScanResult, pal: &Palette, rep: &EmptyReport, limit: us
         print_table(
             pal,
             &[
-                TableCol { title: "KIND", right: false, color: "33" },
-                TableCol { title: "DEPTH", right: true, color: "2" },
-                TableCol { title: "PATH", right: false, color: "36" },
+                TableCol {
+                    title: "KIND",
+                    right: false,
+                    color: "33",
+                },
+                TableCol {
+                    title: "DEPTH",
+                    right: true,
+                    color: "2",
+                },
+                TableCol {
+                    title: "PATH",
+                    right: false,
+                    color: "36",
+                },
             ],
             &table,
         );
         if rep.empty_dirs.len() > limit {
-            println!("  {}", pal.gray(&format!("… and {} more", rep.empty_dirs.len() - limit)));
+            println!(
+                "  {}",
+                pal.gray(&format!("… and {} more", rep.empty_dirs.len() - limit))
+            );
         }
     }
     println!();
@@ -916,11 +1140,31 @@ pub fn print_insights(res: &ScanResult, pal: &Palette, ins: &Insights) {
     print_table(
         pal,
         &[
-            TableCol { title: "BUCKET", right: false, color: "36" },
-            TableCol { title: "FILES", right: true, color: "0" },
-            TableCol { title: "SIZE", right: true, color: "32" },
-            TableCol { title: "SHARE", right: true, color: "0" },
-            TableCol { title: "", right: false, color: "33" },
+            TableCol {
+                title: "BUCKET",
+                right: false,
+                color: "36",
+            },
+            TableCol {
+                title: "FILES",
+                right: true,
+                color: "0",
+            },
+            TableCol {
+                title: "SIZE",
+                right: true,
+                color: "32",
+            },
+            TableCol {
+                title: "SHARE",
+                right: true,
+                color: "0",
+            },
+            TableCol {
+                title: "",
+                right: false,
+                color: "33",
+            },
         ],
         &rows,
     );
@@ -942,11 +1186,31 @@ pub fn print_insights(res: &ScanResult, pal: &Palette, ins: &Insights) {
     print_table(
         pal,
         &[
-            TableCol { title: "BUCKET", right: false, color: "36" },
-            TableCol { title: "FILES", right: true, color: "0" },
-            TableCol { title: "SIZE", right: true, color: "32" },
-            TableCol { title: "SHARE", right: true, color: "0" },
-            TableCol { title: "", right: false, color: "33" },
+            TableCol {
+                title: "BUCKET",
+                right: false,
+                color: "36",
+            },
+            TableCol {
+                title: "FILES",
+                right: true,
+                color: "0",
+            },
+            TableCol {
+                title: "SIZE",
+                right: true,
+                color: "32",
+            },
+            TableCol {
+                title: "SHARE",
+                right: true,
+                color: "0",
+            },
+            TableCol {
+                title: "",
+                right: false,
+                color: "33",
+            },
         ],
         &rows,
     );
@@ -960,16 +1224,36 @@ pub fn print_insights(res: &ScanResult, pal: &Palette, ins: &Insights) {
             .large_files
             .iter()
             .map(|f| {
-                let p = if f.path.is_empty() { f.name.clone() } else { f.path.clone() };
-                vec![human_size(f.logical), format_filetime(f.modified), truncate(&p, path_w)]
+                let p = if f.path.is_empty() {
+                    f.name.clone()
+                } else {
+                    f.path.clone()
+                };
+                vec![
+                    human_size(f.logical),
+                    format_filetime(f.modified),
+                    truncate(&p, path_w),
+                ]
             })
             .collect();
         print_table(
             pal,
             &[
-                TableCol { title: "SIZE", right: true, color: "32" },
-                TableCol { title: "MODIFIED (UTC)", right: false, color: "2" },
-                TableCol { title: "PATH", right: false, color: "36" },
+                TableCol {
+                    title: "SIZE",
+                    right: true,
+                    color: "32",
+                },
+                TableCol {
+                    title: "MODIFIED (UTC)",
+                    right: false,
+                    color: "2",
+                },
+                TableCol {
+                    title: "PATH",
+                    right: false,
+                    color: "36",
+                },
             ],
             &rows,
         );
@@ -983,16 +1267,36 @@ pub fn print_insights(res: &ScanResult, pal: &Palette, ins: &Insights) {
             .old_files_top
             .iter()
             .map(|f| {
-                let p = if f.path.is_empty() { f.name.clone() } else { f.path.clone() };
-                vec![human_size(f.logical), format_filetime(f.modified), truncate(&p, path_w)]
+                let p = if f.path.is_empty() {
+                    f.name.clone()
+                } else {
+                    f.path.clone()
+                };
+                vec![
+                    human_size(f.logical),
+                    format_filetime(f.modified),
+                    truncate(&p, path_w),
+                ]
             })
             .collect();
         print_table(
             pal,
             &[
-                TableCol { title: "SIZE", right: true, color: "32" },
-                TableCol { title: "MODIFIED (UTC)", right: false, color: "2" },
-                TableCol { title: "PATH", right: false, color: "36" },
+                TableCol {
+                    title: "SIZE",
+                    right: true,
+                    color: "32",
+                },
+                TableCol {
+                    title: "MODIFIED (UTC)",
+                    right: false,
+                    color: "2",
+                },
+                TableCol {
+                    title: "PATH",
+                    right: false,
+                    color: "36",
+                },
             ],
             &rows,
         );
@@ -1016,9 +1320,21 @@ pub fn print_insights(res: &ScanResult, pal: &Palette, ins: &Insights) {
         print_table(
             pal,
             &[
-                TableCol { title: "SIZE", right: true, color: "32" },
-                TableCol { title: "FILES", right: true, color: "0" },
-                TableCol { title: "PATH", right: false, color: "36" },
+                TableCol {
+                    title: "SIZE",
+                    right: true,
+                    color: "32",
+                },
+                TableCol {
+                    title: "FILES",
+                    right: true,
+                    color: "0",
+                },
+                TableCol {
+                    title: "PATH",
+                    right: false,
+                    color: "36",
+                },
             ],
             &rows,
         );
@@ -1065,11 +1381,9 @@ pub fn print_tree(res: &ScanResult, pal: &Palette, max_depth: usize, max_childre
         kids.sort_by(|&a, &b| {
             let ea = &res.entries[a as usize];
             let eb = &res.entries[b as usize];
-            eb.sub_logical.cmp(&ea.sub_logical).then_with(|| {
-                res.name(a)
-                    .to_lowercase()
-                    .cmp(&res.name(b).to_lowercase())
-            })
+            eb.sub_logical
+                .cmp(&ea.sub_logical)
+                .then_with(|| res.name(a).to_lowercase().cmp(&res.name(b).to_lowercase()))
         });
         let total = kids.len();
         let shown = kids.len().min(max_children);
@@ -1077,7 +1391,11 @@ pub fn print_tree(res: &ScanResult, pal: &Palette, max_depth: usize, max_childre
             let last = i + 1 == shown && total <= max_children;
             let e = &res.entries[k as usize];
             let branch = if last { "└─ " } else { "├─ " };
-            let size = if e.kind == KIND_DIR { e.sub_logical } else { e.logical };
+            let size = if e.kind == KIND_DIR {
+                e.sub_logical
+            } else {
+                e.logical
+            };
             let label = if e.kind == KIND_DIR {
                 format!("{}\\", res.name(k))
             } else {
@@ -1099,7 +1417,15 @@ pub fn print_tree(res: &ScanResult, pal: &Palette, max_depth: usize, max_childre
             if e.kind == KIND_DIR && depth < max_depth {
                 let ext = if last { "   " } else { "│  " };
                 let child_prefix = format!("{}{}", prefix, ext);
-                rec(res, pal, k, &child_prefix, depth + 1, max_depth, max_children);
+                rec(
+                    res,
+                    pal,
+                    k,
+                    &child_prefix,
+                    depth + 1,
+                    max_depth,
+                    max_children,
+                );
             }
         }
         if total > shown {
@@ -1150,7 +1476,11 @@ pub fn write_csv(res: &ScanResult, path: &str) -> io::Result<()> {
         let idx = i as u32;
         let abs = res.abs_path(idx);
         let name = res.name(idx);
-        let typ = if e.kind == KIND_DIR { "directory" } else { "file" };
+        let typ = if e.kind == KIND_DIR {
+            "directory"
+        } else {
+            "file"
+        };
         writeln!(
             w,
             "{},{},{},{},{},{},{},{},{},{}",

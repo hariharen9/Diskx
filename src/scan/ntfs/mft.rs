@@ -101,7 +101,7 @@ pub fn apply_fixups(buf: &mut [u8], record_num: u64) -> (bool, bool) {
         return (true, false);
     }
     let sectors = usa_count - 1;
-    if len % sectors != 0 {
+    if !len.is_multiple_of(sectors) {
         return (false, false);
     }
     let sector_size = len / sectors;
@@ -284,13 +284,15 @@ pub fn parse_record(buf: &mut [u8], record_num: u64, collect_runs: bool) -> Pars
                         }
                     }
                     rec.allocated = rec.allocated.saturating_add(alloc);
-                    if start_vcn == 0 {
-                        rec.logical = real;
-                    } else if real > rec.logical {
+                    if start_vcn == 0 || real > rec.logical {
                         rec.logical = real;
                     }
                     if collect_runs && run_off >= 0x40 && run_off < attr_len {
-                        let _ = decode_runs(&buf[off + run_off..off + attr_len], start_vcn, &mut rec.data_runs);
+                        let _ = decode_runs(
+                            &buf[off + run_off..off + attr_len],
+                            start_vcn,
+                            &mut rec.data_runs,
+                        );
                     }
                 }
             }

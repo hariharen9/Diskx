@@ -109,6 +109,7 @@ pub struct Entry {
 }
 
 impl Entry {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         record: u64,
         name_off: u32,
