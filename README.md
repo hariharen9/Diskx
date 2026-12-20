@@ -281,6 +281,9 @@ The suite covers:
 - Synthetic MFT records: hard links, DOS-name filtering, deleted records, `$ATTRIBUTE_LIST` extension records, compressed/sparse/resident data, alternate data streams, fixups, data-run decoding with negative offsets and sparse runs.
 - Cache save/load roundtrip, stamp validation and corruption rejection.
 - End-to-end portable CLI tests (JSON schema, filters, CSV, duplicates, empty, insights, tree, info, cache commands, shortcut preprocessing).
+- **Live NTFS MFT engine tests** (elevated Windows CI runners): MFT vs. portable parity on a real fixture, hard-link accounting, duplicates through MFT paths, `info` availability, and cache refresh/validation/clear with an isolated cache directory. They skip cleanly when the process is not elevated.
+- **Unix portable tests** (Linux/macOS): hard links, symlinks, sparse files, path separators, `--volume`, `info`, engine errors and cache-flag warnings.
+- **Long path test**: scanning paths longer than the legacy 260-character Windows limit.
 - TUI render/navigation test through Ratatui's `TestBackend`.
 
 ---

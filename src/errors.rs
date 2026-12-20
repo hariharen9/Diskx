@@ -10,6 +10,8 @@ pub enum ScanError {
     Io(String),
     /// Generic error with a user-facing message.
     Message(String),
+    /// The user interrupted the operation (Ctrl+C).
+    Cancelled,
 }
 
 impl fmt::Display for ScanError {
@@ -19,6 +21,7 @@ impl fmt::Display for ScanError {
             ScanError::Unsupported(s) => write!(f, "{}", s),
             ScanError::Io(s) => write!(f, "{}", s),
             ScanError::Message(s) => write!(f, "{}", s),
+            ScanError::Cancelled => write!(f, "cancelled"),
         }
     }
 }

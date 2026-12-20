@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 fn main() {
+    util::install_cancel_handler();
     let raw: Vec<String> = std::env::args().collect();
     let processed = diskx::cli::preprocess_args(raw);
     let cli = match Cli::try_parse_from(&processed) {
@@ -20,7 +21,7 @@ fn main() {
     };
     if let Err(e) = run(cli) {
         eprintln!("\n  error: {}", e);
-        std::process::exit(1);
+        std::process::exit(if e == "cancelled" { 130 } else { 1 });
     }
 }
 
@@ -184,6 +185,9 @@ fn cmd_duplicates(c: DuplicatesCmd) -> Result<(), String> {
     let rep =
         analysis::find_duplicates(&res, c.min_size, c.scan.filter.as_deref(), Some(&progress));
     drop(progress);
+    if util::is_cancelled() {
+        return Err("cancelled".into());
+    }
     if c.out.json {
         if csv_stdout {
             return Err("cannot write both --json and --csv - to stdout".into());

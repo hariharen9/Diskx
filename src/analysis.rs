@@ -268,6 +268,12 @@ fn hash_full(path: &std::path::Path) -> std::io::Result<[u8; 32]> {
     let mut hasher = blake3::Hasher::new();
     let mut buf = vec![0u8; FULL_HASH_BUF];
     loop {
+        if crate::util::is_cancelled() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Interrupted,
+                "cancelled",
+            ));
+        }
         let got = f.read(&mut buf)?;
         if got == 0 {
             break;
@@ -330,11 +336,17 @@ pub fn find_duplicates(
     let partial: Vec<(u64, u32, Option<[u8; 32]>)> = candidates
         .par_iter()
         .map(|&(size, idx)| {
+            if crate::util::is_cancelled() {
+                return (size, idx, None);
+            }
             let path = res.abs_path(idx);
             let h = hash_prefix(&path, PARTIAL_HASH_BYTES).ok();
             (size, idx, h)
         })
         .collect();
+    if crate::util::is_cancelled() {
+        return report;
+    }
     if let Some(p) = progress {
         p.set(candidates.len() as u64);
     }
@@ -361,11 +373,17 @@ pub fn find_duplicates(
     let full: Vec<(u64, u32, Option<[u8; 32]>)> = full_candidates
         .par_iter()
         .map(|&(size, idx)| {
+            if crate::util::is_cancelled() {
+                return (size, idx, None);
+            }
             let path = res.abs_path(idx);
             let h = hash_full(&path).ok();
             (size, idx, h)
         })
         .collect();
+    if crate::util::is_cancelled() {
+        return report;
+    }
     report.hashed_files = full.len() as u64;
     if let Some(p) = progress {
         p.set(full.len() as u64);

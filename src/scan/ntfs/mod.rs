@@ -564,6 +564,9 @@ pub fn scan_ntfs(
     progress.set_label(&format!("Reading MFT ({})", drive));
     progress.set_total(total_records as u64);
     while offset < total_bytes {
+        if crate::util::is_cancelled() {
+            return Err(ScanError::Cancelled);
+        }
         let want = chunk_bytes.min((total_bytes - offset) as usize);
         let mut buf = vec![0u8; want];
         read_runs_logical(&vol, &runs, cluster, offset, &mut buf)?;

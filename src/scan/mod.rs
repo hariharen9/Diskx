@@ -138,6 +138,7 @@ pub fn scan_path(
             {
                 match ntfs::scan_ntfs(&target, is_volume, opts, &progress) {
                     Ok(res) => Ok(res),
+                    Err(ScanError::Cancelled) => Err(ScanError::Cancelled),
                     Err(err) => {
                         let hint = match &err {
                             ScanError::AccessDenied(_) => {

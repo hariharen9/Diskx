@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Cooperative Ctrl+C cancellation**: scans (MFT and portable) and duplicate hashing check a cancellation flag and stop cleanly with exit code 130 instead of being killed mid-operation.
+- **Live NTFS MFT engine tests** (`tests/mft_live.rs`): exercised on elevated Windows CI runners; verify MFT-vs-portable parity on a real fixture, hard-link accounting, duplicate detection through MFT-reconstructed paths, `info` MFT availability, and cache `--refresh` / `--cache` / `status` / `clear` behavior with an isolated cache directory. Tests skip cleanly when not elevated.
+- **Unix portable engine tests** (`tests/unix_portable.rs`): hard links, symlinks, sparse files, path separators, `--volume` with an absolute path, `info`, explicit `--engine ntfs` failure, and cache-flag warning.
+- **Long path test** (`tests/long_paths.rs`): scanning paths longer than the legacy 260-character Windows limit.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

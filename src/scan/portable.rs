@@ -12,7 +12,7 @@ use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -186,6 +186,7 @@ struct Ctx {
     progress: Progress,
     errors: AtomicU64,
     reparse: AtomicU64,
+    cancelled: AtomicBool,
     cluster: u64,
 }
 
@@ -276,6 +277,10 @@ fn is_reparse(flags: u32, file_type: &fs::FileType) -> bool {
 }
 
 fn walk_dir(dir: &Path, parent_idx: u32, ctx: &Ctx) {
+    if ctx.cancelled.load(Ordering::Relaxed) || crate::util::is_cancelled() {
+        ctx.cancelled.store(true, Ordering::Relaxed);
+        return;
+    }
     let rd = match fs::read_dir(dir) {
         Ok(r) => r,
         Err(_) => {
@@ -285,6 +290,10 @@ fn walk_dir(dir: &Path, parent_idx: u32, ctx: &Ctx) {
     };
     let mut items: Vec<TempItem> = Vec::new();
     for ent in rd {
+        if crate::util::is_cancelled() {
+            ctx.cancelled.store(true, Ordering::Relaxed);
+            return;
+        }
         let Ok(ent) = ent else {
             ctx.errors.fetch_add(1, Ordering::Relaxed);
             continue;
@@ -365,6 +374,9 @@ fn walk_dir(dir: &Path, parent_idx: u32, ctx: &Ctx) {
         children
     };
     ctx.progress.add(count);
+    if ctx.cancelled.load(Ordering::Relaxed) {
+        return;
+    }
     if children.len() > 1 {
         children
             .par_iter()
@@ -402,9 +414,13 @@ pub fn scan_portable(
         progress,
         errors: AtomicU64::new(0),
         reparse: AtomicU64::new(0),
+        cancelled: AtomicBool::new(false),
         cluster: cluster as u64,
     };
     walk_dir(target, 0, &ctx);
+    if ctx.cancelled.load(Ordering::Relaxed) || crate::util::is_cancelled() {
+        return Err(ScanError::Cancelled);
+    }
     let store = ctx.store.into_inner().unwrap();
     let errors = ctx.errors.load(Ordering::Relaxed);
     let reparse = ctx.reparse.load(Ordering::Relaxed);

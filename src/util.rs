@@ -6,6 +6,24 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+/// Set by the Ctrl+C handler; long-running scans poll this and stop cleanly.
+static CANCELLED: AtomicBool = AtomicBool::new(false);
+
+/// Install a Ctrl+C handler that requests cooperative cancellation.
+pub fn install_cancel_handler() {
+    let _ = ctrlc::set_handler(|| {
+        CANCELLED.store(true, Ordering::SeqCst);
+    });
+}
+
+pub fn is_cancelled() -> bool {
+    CANCELLED.load(Ordering::SeqCst)
+}
+
+pub fn request_cancel() {
+    CANCELLED.store(true, Ordering::SeqCst);
+}
+
 /// Case-insensitive wildcard match supporting `*` and `?`.
 pub fn glob_match(pattern: &str, text: &str) -> bool {
     let p: Vec<char> = pattern.to_lowercase().chars().collect();
