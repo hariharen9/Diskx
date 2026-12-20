@@ -42,6 +42,18 @@ pub enum Cmd {
     Info(InfoCmd),
     /// Manage the metadata cache
     Cache(CacheCmd),
+    /// Search files and directories by name/path pattern
+    Search(SearchCmd),
+    /// Find cleanup candidates (read-only report; never deletes)
+    Cleanup(CleanupCmd),
+    /// Generate a self-contained HTML report
+    Report(ReportCmd),
+    /// Print a ready-to-use prompt/guide for AI agents
+    Prompt(PromptCmd),
+    /// Run a stdio MCP (Model Context Protocol) server for AI agents
+    Mcp(McpCmd),
+    /// Generate shell completions
+    Completions(CompletionsCmd),
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -109,6 +121,24 @@ pub struct ScanArgs {
     /// Filter files by glob (e.g. "*.zip"; comma separated patterns allowed)
     #[arg(long, value_name = "GLOB")]
     pub filter: Option<String>,
+    /// Exclude entries whose name matches these globs (comma separated, e.g. "node_modules,*.log")
+    #[arg(long, value_delimiter = ',', value_name = "GLOB")]
+    pub exclude: Vec<String>,
+    /// Only include files with these extensions (comma separated, e.g. "zip,iso")
+    #[arg(long, value_delimiter = ',', value_name = "EXT")]
+    pub extension: Vec<String>,
+    /// Only include files at least this size (e.g. 100MB, 1GB)
+    #[arg(long, value_parser = parse_size_arg, value_name = "SIZE")]
+    pub min_size: Option<u64>,
+    /// Only include files at most this size (e.g. 500MB)
+    #[arg(long, value_parser = parse_size_arg, value_name = "SIZE")]
+    pub max_size: Option<u64>,
+    /// Only include files modified more than this age ago (e.g. 90d, 6m, 2y)
+    #[arg(long, value_parser = parse_age_arg, value_name = "AGE")]
+    pub older_than: Option<u64>,
+    /// Only include files modified within this age (e.g. 7d, 30d)
+    #[arg(long, value_parser = parse_age_arg, value_name = "AGE")]
+    pub newer_than: Option<u64>,
     /// Number of rows / groups to show
     #[arg(long, short = 'n', default_value_t = 20)]
     pub top: usize,
@@ -117,11 +147,27 @@ pub struct ScanArgs {
     pub sort: SortArg,
 }
 
+impl ScanArgs {
+    pub fn file_filter(&self) -> crate::util::FileFilter {
+        crate::util::FileFilter {
+            name_glob: self.filter.clone(),
+            extensions: crate::util::normalize_extensions(&self.extension),
+            min_size: self.min_size,
+            max_size: self.max_size,
+            older_than_days: self.older_than,
+            newer_than_days: self.newer_than,
+        }
+    }
+}
+
 #[derive(Args, Debug, Clone)]
 pub struct OutputArgs {
     /// Print machine-readable JSON to stdout
     #[arg(long)]
     pub json: bool,
+    /// Print machine-readable YAML to stdout
+    #[arg(long, conflicts_with = "json")]
+    pub yaml: bool,
     /// Write a full entry-level CSV export to FILE ("-" for stdout)
     #[arg(long, value_name = "FILE")]
     pub csv: Option<String>,
@@ -171,9 +217,6 @@ pub struct DuplicatesCmd {
     pub scan: ScanArgs,
     #[command(flatten)]
     pub out: OutputArgs,
-    /// Minimum file size to consider (e.g. 1MB, 500KB)
-    #[arg(long, default_value = "1", value_parser = parse_size_arg)]
-    pub min_size: u64,
 }
 
 #[derive(Args, Debug)]
@@ -216,6 +259,9 @@ pub struct InfoCmd {
     /// Print JSON
     #[arg(long)]
     pub json: bool,
+    /// Print YAML
+    #[arg(long, conflicts_with = "json")]
+    pub yaml: bool,
     /// Colour output: auto, always, never
     #[arg(long, value_enum, default_value_t = ColorArg::Auto)]
     pub color: ColorArg,
@@ -233,6 +279,83 @@ pub enum CacheSub {
     Clear,
     /// Show cached volume snapshots
     Status,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum SearchTypeArg {
+    File,
+    Dir,
+    Any,
+}
+
+#[derive(Args, Debug)]
+pub struct SearchCmd {
+    /// Name/path pattern: substring, or glob with * and ?
+    pub pattern: String,
+    #[command(flatten)]
+    pub scan: ScanArgs,
+    #[command(flatten)]
+    pub out: OutputArgs,
+    /// Entry type to search: file, dir, any
+    #[arg(long = "type", value_enum, default_value_t = SearchTypeArg::Any)]
+    pub kind: SearchTypeArg,
+}
+
+#[derive(Args, Debug)]
+pub struct CleanupCmd {
+    #[command(flatten)]
+    pub scan: ScanArgs,
+    #[command(flatten)]
+    pub out: OutputArgs,
+    /// Write an opt-in cleanup script to this file (review it before running; nothing is deleted now)
+    #[arg(long, value_name = "FILE")]
+    pub export_script: Option<PathBuf>,
+}
+
+#[derive(Args, Debug)]
+pub struct ReportCmd {
+    #[command(flatten)]
+    pub scan: ScanArgs,
+    #[command(flatten)]
+    pub out: OutputArgs,
+    /// Output HTML file
+    #[arg(
+        long,
+        short = 'o',
+        value_name = "FILE",
+        default_value = "diskx-report.html"
+    )]
+    pub output: PathBuf,
+    /// Open the generated report in the default browser
+    #[arg(long)]
+    pub open: bool,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum PromptFormat {
+    Markdown,
+    Json,
+}
+
+#[derive(Args, Debug)]
+pub struct PromptCmd {
+    /// Output format: markdown or json
+    #[arg(long, value_enum, default_value_t = PromptFormat::Markdown)]
+    pub format: PromptFormat,
+}
+
+#[derive(Args, Debug)]
+pub struct McpCmd {}
+
+#[derive(Args, Debug)]
+pub struct CompletionsCmd {
+    /// Shell to generate completions for
+    #[arg(value_enum)]
+    pub shell: clap_complete::Shell,
+}
+
+pub fn parse_age_arg(s: &str) -> Result<u64, String> {
+    crate::util::parse_age_days(s)
 }
 
 pub fn parse_size_arg(s: &str) -> Result<u64, String> {
@@ -291,6 +414,12 @@ pub fn preprocess_args(args: Vec<String>) -> Vec<String> {
         "tui",
         "info",
         "cache",
+        "search",
+        "cleanup",
+        "report",
+        "prompt",
+        "mcp",
+        "completions",
         "help",
     ];
     if known.contains(&first) {

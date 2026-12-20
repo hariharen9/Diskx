@@ -322,6 +322,7 @@ pub fn parse_mft_stream(stream: &[u8], record_size: usize) -> Result<ScanResult,
         warnings: Vec::new(),
         cache_used: false,
         cache_age_secs: None,
+        excludes: Vec::new(),
     };
     meta.hard_links = 0;
     let res = builder.into_volume_result(meta)?;
@@ -624,6 +625,7 @@ pub fn scan_ntfs(
         warnings,
         cache_used: false,
         cache_age_secs: None,
+        excludes: Vec::new(),
     };
     let mut volume_res = builder.into_volume_result(meta)?;
 

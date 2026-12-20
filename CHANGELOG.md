@@ -7,7 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
+## [0.4.0] - 2026-12-20
+
+### Added — the AI-era release
+
+- **MCP server** (`diskx mcp`): stdio Model Context Protocol server (newline-delimited JSON-RPC 2.0) exposing nine read-only tools — `scan`, `search`, `largest`, `folders`, `extensions`, `duplicates`, `empty`, `insights`, `cleanup`. Supports `initialize`, `ping`, `tools/list`, `tools/call` and returns `diskx/v1` JSON text.
+- **AI agent prompt** (`diskx prompt [--format markdown|json]`) and **`AGENTS.md`** with usage rules, commands, JSON fields and safety guidance for AI assistants.
+- **`diskx search <pattern>`**: case-insensitive substring or glob search over names and relative paths, with `--type file|dir|any` and all file filters; JSON/YAML/human output.
+- **Smarter filters & targeting** across commands: `--exclude <GLOB>` (prunes entries/subtrees from the index; portable scans skip them during traversal), `--extension`, `--min-size`, `--max-size`, `--older-than`, `--newer-than` (ages like `90d`, `6m`, `2y`). Summary JSON includes `filters` and `filtered` totals.
+- **Cleanup intelligence** (`diskx cleanup`): read-only report grouping cleanup candidates by category (`temp_cache`, `old_logs`, `old_installers`, `crash_dumps`, `large_old_files`) with reasons and sizes, plus opt-in `--export-script FILE` that writes a reviewable Recycle Bin / trash script (DiskX never deletes anything).
+- **HTML report** (`diskx report [PATH] -o report.html [--open]`): self-contained dark-themed report with summary cards, bar tables, insights, cleanup candidates and a live table filter.
+- **YAML output** (`--yaml`) for all structured commands.
+- **Shell completions** (`diskx completions <shell>` via `clap_complete`).
+- **Deeper insights**: cold files (> 2 years) added to `insights` output.
+- New test suite `tests/ai_features.rs` covering search, excludes/filters, cleanup + script export, YAML, HTML report, prompt, completions and the MCP protocol.
+
+### Added (release automation)
 
 - **Release automation** in `.github/workflows/release.yml`:
   - `publish-crates` job verifies the Cargo.toml version matches the tag, skips if that version is already on crates.io, and otherwise runs `cargo publish --locked` using the `CARGO_REGISTRY_TOKEN` repository secret (warns and skips when the secret is not configured).

@@ -3,6 +3,7 @@
 use crate::analysis::*;
 use crate::format::*;
 use crate::model::*;
+use crate::util::FileFilter;
 use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
@@ -99,7 +100,20 @@ pub fn meta_json(res: &ScanResult) -> Value {
             "used": m.cache_used,
             "age_seconds": m.cache_age_secs,
         },
+        "excludes": m.excludes,
         "warnings": m.warnings,
+    })
+}
+
+/// JSON representation of the active file-level filters.
+pub fn filter_json(f: &FileFilter) -> Value {
+    json!({
+        "name_glob": f.name_glob,
+        "extensions": f.extensions,
+        "min_size_bytes": f.min_size,
+        "max_size_bytes": f.max_size,
+        "older_than_days": f.older_than_days,
+        "newer_than_days": f.newer_than_days,
     })
 }
 
@@ -146,7 +160,7 @@ fn ext_json(res: &ScanResult, row: &ExtRow) -> Value {
 // Summary
 // ---------------------------------------------------------------------------
 
-pub fn summary_json(res: &ScanResult, top: usize, filter: Option<&str>, sort: SortKey) -> Value {
+pub fn summary_json(res: &ScanResult, top: usize, filter: &FileFilter, sort: SortKey) -> Value {
     let dirs = largest_dirs(res, top, sort, Some(1));
     let files = largest_files(res, top, sort, filter);
     let exts = extension_stats(res, filter);
@@ -154,7 +168,8 @@ pub fn summary_json(res: &ScanResult, top: usize, filter: Option<&str>, sort: So
         "schema": SCHEMA,
         "command": "scan",
         "meta": meta_json(res),
-        "filter": filter,
+        "filter": filter.name_glob,
+        "filters": filter_json(filter),
         "sort": format!("{:?}", sort).to_lowercase(),
         "sizes": {
             "logical_bytes": res.total_logical(),
@@ -174,10 +189,11 @@ pub fn summary_json(res: &ScanResult, top: usize, filter: Option<&str>, sort: So
         "largest_files": files.iter().map(|f| file_json(res, f)).collect::<Vec<_>>(),
         "extensions": exts.iter().take(top).map(|e| ext_json(res, e)).collect::<Vec<_>>(),
     });
-    if let Some(f) = filter {
-        let (fc, fl, fa) = filtered_totals(res, f);
+    if filter.active() {
+        let (fc, fl, fa) = filtered_totals(res, filter);
         j["filtered"] = json!({
-            "pattern": f,
+            "pattern": filter.name_glob,
+            "filters": filter_json(filter),
             "files": fc,
             "logical_bytes": fl,
             "allocated_bytes": fa,
@@ -190,7 +206,7 @@ pub fn print_summary(
     res: &ScanResult,
     pal: &Palette,
     top: usize,
-    filter: Option<&str>,
+    filter: &FileFilter,
     sort: SortKey,
 ) {
     let m = &res.meta;
@@ -316,15 +332,22 @@ pub fn print_summary(
     for wmsg in &m.warnings {
         println!("  {} {}", pal.yellow("!"), pal.yellow(wmsg));
     }
-    if let Some(f) = filter {
-        let (fc, fl, fa) = filtered_totals(res, f);
+    if filter.active() {
+        let (fc, fl, fa) = filtered_totals(res, filter);
         println!(
-            "  {} \"{}\" matches {} files, {} logical, {} allocated (file listings filtered; totals above are full scan)",
-            pal.yellow("Filter"),
-            f,
+            "  {} {} matches {} files, {} logical, {} allocated (file listings filtered; totals above are full scan)",
+            pal.yellow("Filters:"),
+            filter.describe().join(" · "),
             human_count(fc),
             human_size(fl),
             human_size(fa)
+        );
+    }
+    if !res.meta.excludes.is_empty() {
+        println!(
+            "  {} excluded entries matching: {}",
+            pal.yellow("Excludes:"),
+            res.meta.excludes.join(", ")
         );
     }
     println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
@@ -510,14 +533,15 @@ pub fn largest_json(
     res: &ScanResult,
     rows: &[FileRow],
     sort: SortKey,
-    filter: Option<&str>,
+    filter: &FileFilter,
 ) -> Value {
     json!({
         "schema": SCHEMA,
         "command": "largest",
         "meta": meta_json(res),
         "sort": format!("{:?}", sort).to_lowercase(),
-        "filter": filter,
+        "filter": filter.name_glob,
+        "filters": filter_json(filter),
         "files": rows.iter().map(|f| file_json(res, f)).collect::<Vec<_>>(),
     })
 }
@@ -713,17 +737,18 @@ pub fn print_folders(
 // extensions
 // ---------------------------------------------------------------------------
 
-pub fn extensions_json(res: &ScanResult, rows: &[ExtRow], filter: Option<&str>) -> Value {
+pub fn extensions_json(res: &ScanResult, rows: &[ExtRow], filter: &FileFilter) -> Value {
     json!({
         "schema": SCHEMA,
         "command": "extensions",
         "meta": meta_json(res),
-        "filter": filter,
+        "filter": filter.name_glob,
+        "filters": filter_json(filter),
         "extensions": rows.iter().map(|e| ext_json(res, e)).collect::<Vec<_>>(),
     })
 }
 
-pub fn print_extensions(res: &ScanResult, pal: &Palette, rows: &[ExtRow], filter: Option<&str>) {
+pub fn print_extensions(res: &ScanResult, pal: &Palette, rows: &[ExtRow], filter: &FileFilter) {
     let w = term_width();
     println!();
     println!(
@@ -731,8 +756,12 @@ pub fn print_extensions(res: &ScanResult, pal: &Palette, rows: &[ExtRow], filter
         pal.header("EXTENSION BREAKDOWN"),
         pal.gray(&format!("· {}", res.meta.target))
     );
-    if let Some(f) = filter {
-        println!("  {} {}", pal.yellow("Filter:"), f);
+    if filter.active() {
+        println!(
+            "  {} {}",
+            pal.yellow("Filters:"),
+            filter.describe().join(" · ")
+        );
     }
     println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
     if rows.is_empty() {
@@ -798,18 +827,14 @@ pub fn print_extensions(res: &ScanResult, pal: &Palette, rows: &[ExtRow], filter
 // duplicates
 // ---------------------------------------------------------------------------
 
-pub fn duplicates_json(
-    res: &ScanResult,
-    rep: &DupReport,
-    min_size: u64,
-    filter: Option<&str>,
-) -> Value {
+pub fn duplicates_json(res: &ScanResult, rep: &DupReport, filter: &FileFilter) -> Value {
     json!({
         "schema": SCHEMA,
         "command": "duplicates",
         "meta": meta_json(res),
-        "min_size": min_size,
-        "filter": filter,
+        "min_size": filter.min_size.unwrap_or(1),
+        "filter": filter.name_glob,
+        "filters": filter_json(filter),
         "totals": {
             "groups": rep.groups.len(),
             "duplicate_files": rep.total_duplicate_files,
@@ -922,11 +947,12 @@ pub fn print_duplicates(res: &ScanResult, pal: &Palette, rep: &DupReport, show_g
 // empty
 // ---------------------------------------------------------------------------
 
-pub fn empty_json(res: &ScanResult, rep: &EmptyReport) -> Value {
+pub fn empty_json(res: &ScanResult, rep: &EmptyReport, filter: &FileFilter) -> Value {
     json!({
         "schema": SCHEMA,
         "command": "empty",
         "meta": meta_json(res),
+        "filters": filter_json(filter),
         "totals": {
             "empty_files": rep.empty_files_total,
             "empty_directories": rep.empty_dirs_total,
@@ -1074,6 +1100,12 @@ pub fn insights_json(res: &ScanResult, ins: &Insights) -> Value {
             "count": ins.recent_files_count,
             "logical_bytes": ins.recent_files_logical,
         },
+        "cold_files": {
+            "older_than_days": 730,
+            "count": ins.cold_files_count,
+            "logical_bytes": ins.cold_files_logical,
+            "top": ins.cold_files_top.iter().map(|f| file_json(res, f)).collect::<Vec<_>>(),
+        },
         "temp_and_cache_directories": {
             "count": ins.temp_dirs_total,
             "top": ins.temp_dirs.iter().map(|d| dir_json(res, d)).collect::<Vec<_>>(),
@@ -1119,6 +1151,12 @@ pub fn print_insights(res: &ScanResult, pal: &Palette, ins: &Insights) {
         human_count(ins.old_files_count),
         human_size(ins.recent_files_logical),
         human_count(ins.recent_files_count)
+    );
+    println!(
+        "  {}  {} across {} files",
+        pal.gray("Cold files (> 2 years):"),
+        pal.green(&human_size(ins.cold_files_logical)),
+        human_count(ins.cold_files_count)
     );
 
     section(pal, "SIZE DISTRIBUTION");
@@ -1497,4 +1535,408 @@ pub fn write_csv(res: &ScanResult, path: &str) -> io::Result<()> {
         )?;
     }
     w.flush()
+}
+
+// ---------------------------------------------------------------------------
+// YAML output
+// ---------------------------------------------------------------------------
+
+fn yaml_needs_quotes(s: &str) -> bool {
+    if s.is_empty() || s.starts_with(' ') || s.ends_with(' ') {
+        return true;
+    }
+    let lower = s.to_lowercase();
+    if matches!(
+        lower.as_str(),
+        "null" | "~" | "true" | "false" | "yes" | "no" | "on" | "off"
+    ) {
+        return true;
+    }
+    if s.parse::<f64>().is_ok() {
+        return true;
+    }
+    let first = s.chars().next().unwrap();
+    if "-?:,[]{}#&*!|>'\"%@`".contains(first) {
+        return true;
+    }
+    s.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                ':' | '#'
+                    | '\n'
+                    | '\r'
+                    | '\t'
+                    | '"'
+                    | '\''
+                    | '\\'
+                    | '['
+                    | ']'
+                    | '{'
+                    | '}'
+                    | ','
+                    | '&'
+                    | '*'
+                    | '!'
+                    | '|'
+                    | '>'
+                    | '%'
+                    | '@'
+                    | '`'
+            )
+    })
+}
+
+fn yaml_string(s: &str) -> String {
+    if yaml_needs_quotes(s) {
+        let mut out = String::from("\"");
+        for c in s.chars() {
+            match c {
+                '\\' => out.push_str("\\\\"),
+                '"' => out.push_str("\\\""),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+        out
+    } else {
+        s.to_string()
+    }
+}
+
+fn yaml_emit(value: &Value, indent: usize, out: &mut String) {
+    let pad = "  ".repeat(indent);
+    match value {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) => out.push_str(&n.to_string()),
+        Value::String(s) => out.push_str(&yaml_string(s)),
+        Value::Array(arr) => {
+            if arr.is_empty() {
+                out.push_str("[]");
+                return;
+            }
+            for (i, item) in arr.iter().enumerate() {
+                if i > 0 {
+                    out.push('\n');
+                    out.push_str(&pad);
+                }
+                out.push_str("- ");
+                let nested = matches!(item, Value::Object(m) if !m.is_empty())
+                    || matches!(item, Value::Array(a) if !a.is_empty());
+                if nested {
+                    let mut tmp = String::new();
+                    yaml_emit(item, indent + 1, &mut tmp);
+                    out.push_str(&tmp);
+                } else {
+                    yaml_emit(item, indent + 1, out);
+                }
+            }
+        }
+        Value::Object(map) => {
+            if map.is_empty() {
+                out.push_str("{}");
+                return;
+            }
+            for (i, (k, v)) in map.iter().enumerate() {
+                if i > 0 {
+                    out.push('\n');
+                    out.push_str(&pad);
+                }
+                out.push_str(&yaml_string(k));
+                out.push(':');
+                let nested = matches!(v, Value::Object(m) if !m.is_empty())
+                    || matches!(v, Value::Array(a) if !a.is_empty());
+                if nested {
+                    out.push('\n');
+                    out.push_str(&"  ".repeat(indent + 1));
+                    yaml_emit(v, indent + 1, out);
+                } else {
+                    out.push(' ');
+                    yaml_emit(v, indent + 1, out);
+                }
+            }
+        }
+    }
+}
+
+/// Serialize a JSON value as YAML.
+pub fn to_yaml(value: &Value) -> String {
+    let mut out = String::new();
+    yaml_emit(value, 0, &mut out);
+    out.push('\n');
+    out
+}
+
+pub fn print_yaml(value: &Value) -> Result<(), String> {
+    print!("{}", to_yaml(value));
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// search
+// ---------------------------------------------------------------------------
+
+fn search_row_json(res: &ScanResult, row: &SearchRow) -> Value {
+    json!({
+        "name": row.name,
+        "path": row.path,
+        "absolute_path": res.abs_path(row.idx).to_string_lossy(),
+        "type": if row.is_dir { "directory" } else { "file" },
+        "logical_bytes": row.logical,
+        "allocated_bytes": row.allocated,
+        "modified": format_filetime(row.modified),
+        "modified_unix": filetime_to_unix(row.modified),
+    })
+}
+
+pub fn search_json(
+    res: &ScanResult,
+    rows: &[SearchRow],
+    total_matches: usize,
+    pattern: &str,
+    search_type: SearchType,
+    filter: &FileFilter,
+    sort: SortKey,
+) -> Value {
+    let type_name = match search_type {
+        SearchType::File => "file",
+        SearchType::Dir => "dir",
+        SearchType::Any => "any",
+    };
+    json!({
+        "schema": SCHEMA,
+        "command": "search",
+        "meta": meta_json(res),
+        "pattern": pattern,
+        "type": type_name,
+        "filters": filter_json(filter),
+        "sort": format!("{:?}", sort).to_lowercase(),
+        "total_matches": total_matches,
+        "matches": rows.iter().map(|r| search_row_json(res, r)).collect::<Vec<_>>(),
+    })
+}
+
+pub fn print_search(
+    res: &ScanResult,
+    pal: &Palette,
+    rows: &[SearchRow],
+    total_matches: usize,
+    pattern: &str,
+    filter: &FileFilter,
+) {
+    let w = term_width();
+    println!();
+    println!(
+        "  {}  {}",
+        pal.header("SEARCH RESULTS"),
+        pal.gray(&format!("· {} · \"{}\"", res.meta.target, pattern))
+    );
+    if filter.active() {
+        println!(
+            "  {} {}",
+            pal.yellow("Filters:"),
+            filter.describe().join(" · ")
+        );
+    }
+    println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
+    if rows.is_empty() {
+        println!("  {}", pal.gray("(no matches)"));
+        println!();
+        return;
+    }
+    let path_w = w.saturating_sub(56).clamp(24, 100);
+    let table: Vec<Vec<String>> = rows
+        .iter()
+        .map(|r| {
+            vec![
+                if r.is_dir {
+                    "DIR".to_string()
+                } else {
+                    "FILE".to_string()
+                },
+                human_size(r.logical),
+                human_size(r.allocated),
+                format_filetime(r.modified),
+                truncate(&r.path, path_w),
+            ]
+        })
+        .collect();
+    print_table(
+        pal,
+        &[
+            TableCol {
+                title: "TYPE",
+                right: false,
+                color: "36",
+            },
+            TableCol {
+                title: "SIZE",
+                right: true,
+                color: "32",
+            },
+            TableCol {
+                title: "ALLOCATED",
+                right: true,
+                color: "0",
+            },
+            TableCol {
+                title: "MODIFIED (UTC)",
+                right: false,
+                color: "2",
+            },
+            TableCol {
+                title: "PATH",
+                right: false,
+                color: "36",
+            },
+        ],
+        &table,
+    );
+    println!();
+    println!(
+        "  {}",
+        pal.gray(&format!(
+            "showing {} of {} matches",
+            rows.len(),
+            total_matches
+        ))
+    );
+    println!();
+}
+
+// ---------------------------------------------------------------------------
+// cleanup
+// ---------------------------------------------------------------------------
+
+fn cleanup_entry_json(res: &ScanResult, e: &CleanupEntry) -> Value {
+    json!({
+        "name": e.name,
+        "path": e.path,
+        "absolute_path": res.abs_path(e.idx).to_string_lossy(),
+        "type": if e.is_dir { "directory" } else { "file" },
+        "logical_bytes": e.logical,
+        "allocated_bytes": e.allocated,
+        "modified": format_filetime(e.modified),
+        "modified_unix": filetime_to_unix(e.modified),
+        "reason": e.reason,
+    })
+}
+
+pub fn cleanup_json(res: &ScanResult, rep: &CleanupReport, filter: &FileFilter) -> Value {
+    json!({
+        "schema": SCHEMA,
+        "command": "cleanup",
+        "meta": meta_json(res),
+        "filters": filter_json(filter),
+        "totals": {
+            "candidates": rep.total_candidates,
+            "logical_bytes": rep.total_logical,
+        },
+        "categories": rep.categories.iter().map(|c| json!({
+            "id": c.id,
+            "title": c.title,
+            "advice": c.advice,
+            "entries": c.entries.len(),
+            "logical_bytes": c.total_logical,
+            "items": c.entries.iter().map(|e| cleanup_entry_json(res, e)).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+    })
+}
+
+pub fn print_cleanup(res: &ScanResult, pal: &Palette, rep: &CleanupReport) {
+    let w = term_width();
+    println!();
+    println!(
+        "  {}  {}",
+        pal.header("CLEANUP CANDIDATES"),
+        pal.gray(&format!("· {} · read-only report", res.meta.target))
+    );
+    println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
+    if rep.categories.is_empty() {
+        println!("  {}", pal.gray("No cleanup candidates found."));
+        println!();
+        return;
+    }
+    println!(
+        "  {} candidates  ·  {} potential space (top entries per category)",
+        pal.bold(&human_count(rep.total_candidates)),
+        pal.green(&human_size(rep.total_logical))
+    );
+    let path_w = w.saturating_sub(56).clamp(24, 100);
+    for c in &rep.categories {
+        println!();
+        println!(
+            "  {}  {}",
+            pal.header(c.title),
+            pal.gray(&format!(
+                "· {} across {} entries",
+                human_size(c.total_logical),
+                c.entries.len()
+            ))
+        );
+        println!("  {}", pal.gray(c.advice));
+        let table: Vec<Vec<String>> = c
+            .entries
+            .iter()
+            .map(|e| {
+                vec![
+                    if e.is_dir {
+                        "DIR".to_string()
+                    } else {
+                        "FILE".to_string()
+                    },
+                    human_size(e.logical),
+                    format_filetime(e.modified),
+                    truncate(&e.reason, 34),
+                    truncate(&e.path, path_w.saturating_sub(30).max(16)),
+                ]
+            })
+            .collect();
+        print_table(
+            pal,
+            &[
+                TableCol {
+                    title: "TYPE",
+                    right: false,
+                    color: "36",
+                },
+                TableCol {
+                    title: "SIZE",
+                    right: true,
+                    color: "32",
+                },
+                TableCol {
+                    title: "MODIFIED (UTC)",
+                    right: false,
+                    color: "2",
+                },
+                TableCol {
+                    title: "REASON",
+                    right: false,
+                    color: "33",
+                },
+                TableCol {
+                    title: "PATH",
+                    right: false,
+                    color: "36",
+                },
+            ],
+            &table,
+        );
+    }
+    println!();
+    println!(
+        "  {}",
+        pal.gray("Informational only — DiskX never deletes files. Review candidates before removing anything.")
+    );
+    println!(
+        "  {}",
+        pal.gray("Opt-in: `diskx cleanup --export-script cleanup.ps1` (or .sh) writes a reviewable script that moves these to the Recycle Bin / trash.")
+    );
+    println!();
 }

@@ -25,6 +25,8 @@ pub struct ScanOptions {
     pub no_cache: bool,
     pub refresh: bool,
     pub show_progress: bool,
+    /// Name globs to prune from the index (directories are pruned with their subtree).
+    pub excludes: Vec<String>,
 }
 
 impl Default for ScanOptions {
@@ -35,6 +37,7 @@ impl Default for ScanOptions {
             no_cache: false,
             refresh: false,
             show_progress: true,
+            excludes: Vec::new(),
         }
     }
 }
@@ -118,7 +121,7 @@ pub fn scan_path(
         )));
     }
     let progress = Progress::new(opts.show_progress, "Scanning");
-    match opts.engine {
+    let mut result = match opts.engine {
         EngineArg::Portable => portable::scan_portable(&target, is_volume, opts, progress),
         EngineArg::Ntfs => {
             #[cfg(windows)]
@@ -164,5 +167,9 @@ pub fn scan_path(
                 portable::scan_portable(&target, is_volume, opts, progress)
             }
         }
+    }?;
+    if !opts.excludes.is_empty() {
+        result.apply_excludes(&opts.excludes);
     }
+    Ok(result)
 }

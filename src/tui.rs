@@ -224,12 +224,15 @@ impl App {
                         &self.res,
                         500,
                         SortKey::Logical,
-                        None,
+                        &crate::util::FileFilter::default(),
                     ));
                 }
             }
             View::Extensions if self.ext_cache.is_none() => {
-                self.ext_cache = Some(analysis::extension_stats(&self.res, None));
+                self.ext_cache = Some(analysis::extension_stats(
+                    &self.res,
+                    &crate::util::FileFilter::default(),
+                ));
             }
             _ => {}
         }
@@ -1395,6 +1398,7 @@ mod tests {
             no_cache: false,
             refresh: false,
             show_progress: false,
+            excludes: Vec::new(),
         };
         let res = scan::scan_path(&base, false, &opts).unwrap();
         (res, base)
@@ -1419,6 +1423,7 @@ mod tests {
             no_cache: false,
             refresh: false,
             show_progress: false,
+            excludes: Vec::new(),
         };
         let mut app = App::new(res, base.clone(), false, opts);
         let mut terminal = Terminal::new(TestBackend::new(120, 36)).unwrap();

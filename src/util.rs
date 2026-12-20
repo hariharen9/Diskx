@@ -95,6 +95,139 @@ pub fn matches_filter(filter: Option<&str>, name: &str) -> bool {
     }
 }
 
+/// Parse an age argument such as "90", "90d", "6m" (30 days/month), "2y" (365 days/year) into days.
+pub fn parse_age_days(s: &str) -> Result<u64, String> {
+    let t = s.trim().to_lowercase();
+    let (num, mult): (&str, u64) = if let Some(x) = t.strip_suffix('d') {
+        (x, 1)
+    } else if let Some(x) = t.strip_suffix('w') {
+        (x, 7)
+    } else if let Some(x) = t.strip_suffix('m') {
+        (x, 30)
+    } else if let Some(x) = t.strip_suffix('y') {
+        (x, 365)
+    } else {
+        (t.as_str(), 1)
+    };
+    let v: f64 = num
+        .trim()
+        .parse()
+        .map_err(|_| format!("invalid age '{}' (use e.g. 30d, 6m, 2y)", s))?;
+    if !v.is_finite() || v < 0.0 {
+        return Err(format!("invalid age '{}'", s));
+    }
+    Ok((v * mult as f64).round() as u64)
+}
+
+/// File-level filters shared by analysis commands (size, age, extension, name glob).
+#[derive(Clone, Debug, Default)]
+pub struct FileFilter {
+    pub name_glob: Option<String>,
+    /// Lowercased extensions without leading dot.
+    pub extensions: Vec<String>,
+    pub min_size: Option<u64>,
+    pub max_size: Option<u64>,
+    pub older_than_days: Option<u64>,
+    pub newer_than_days: Option<u64>,
+}
+
+impl FileFilter {
+    pub fn active(&self) -> bool {
+        self.name_glob.is_some()
+            || !self.extensions.is_empty()
+            || self.min_size.is_some()
+            || self.max_size.is_some()
+            || self.older_than_days.is_some()
+            || self.newer_than_days.is_some()
+    }
+
+    /// Human-readable list of active filter clauses.
+    pub fn describe(&self) -> Vec<String> {
+        let mut parts = Vec::new();
+        if let Some(g) = &self.name_glob {
+            parts.push(format!("name matches \"{}\"", g));
+        }
+        if !self.extensions.is_empty() {
+            let list: Vec<String> = self.extensions.iter().map(|e| format!(".{}", e)).collect();
+            parts.push(format!("extension in {}", list.join(", ")));
+        }
+        if let Some(min) = self.min_size {
+            parts.push(format!("size >= {}", crate::format::human_size(min)));
+        }
+        if let Some(max) = self.max_size {
+            parts.push(format!("size <= {}", crate::format::human_size(max)));
+        }
+        if let Some(d) = self.older_than_days {
+            parts.push(format!("modified more than {} day(s) ago", d));
+        }
+        if let Some(d) = self.newer_than_days {
+            parts.push(format!("modified within the last {} day(s)", d));
+        }
+        parts
+    }
+
+    /// Does the entry at `idx` pass the file-level filters?
+    pub fn matches(&self, res: &crate::model::ScanResult, idx: u32) -> bool {
+        let e = &res.entries[idx as usize];
+        let name = res.name(idx);
+        if let Some(g) = &self.name_glob {
+            if !matches_filter(Some(g), name) {
+                return false;
+            }
+        }
+        if !self.extensions.is_empty() {
+            let ext = extension_of(name).unwrap_or_default();
+            if !self.extensions.contains(&ext) {
+                return false;
+            }
+        }
+        if let Some(min) = self.min_size {
+            if e.logical < min {
+                return false;
+            }
+        }
+        if let Some(max) = self.max_size {
+            if e.logical > max {
+                return false;
+            }
+        }
+        if self.older_than_days.is_some() || self.newer_than_days.is_some() {
+            let unix = crate::format::filetime_to_unix(e.modified);
+            if e.modified == 0 || unix <= 0 {
+                return false;
+            }
+            let now = crate::format::now_unix();
+            if let Some(days) = self.older_than_days {
+                let cutoff = now - (days as i64).saturating_mul(86_400);
+                if unix > cutoff {
+                    return false;
+                }
+            }
+            if let Some(days) = self.newer_than_days {
+                let cutoff = now - (days as i64).saturating_mul(86_400);
+                if unix < cutoff {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}
+
+/// Normalize a list of extension strings: lowercase, strip leading dots, drop empties.
+pub fn normalize_extensions(list: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for item in list {
+        for part in item.split(',') {
+            let e = part.trim().trim_start_matches('.').to_lowercase();
+            if !e.is_empty() && !out.contains(&e) {
+                out.push(e);
+            }
+        }
+    }
+    out
+}
+
 /// Background progress reporter drawing to stderr when it is a terminal.
 pub struct Progress {
     enabled: bool,

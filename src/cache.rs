@@ -242,6 +242,7 @@ pub fn load(stamp: CacheStamp) -> Option<ScanResult> {
         warnings: Vec::new(),
         cache_used: true,
         cache_age_secs: Some(age),
+        excludes: Vec::new(),
     };
     let mut res = ScanResult {
         meta,

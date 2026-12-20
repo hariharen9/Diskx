@@ -51,6 +51,7 @@ pub struct ScanMeta {
     pub warnings: Vec<String>,
     pub cache_used: bool,
     pub cache_age_secs: Option<u64>,
+    pub excludes: Vec<String>,
 }
 
 impl Default for ScanMeta {
@@ -74,6 +75,7 @@ impl Default for ScanMeta {
             warnings: Vec::new(),
             cache_used: false,
             cache_age_secs: None,
+            excludes: Vec::new(),
         }
     }
 }
@@ -312,6 +314,59 @@ impl ScanResult {
         res.rebuild_links();
         res.aggregate(0);
         res
+    }
+
+    /// Remove entries whose name matches any exclude glob (directories are pruned
+    /// with their whole subtree) and recompute all aggregates.
+    pub fn apply_excludes(&mut self, patterns: &[String]) {
+        let patterns: Vec<String> = patterns
+            .iter()
+            .flat_map(|p| p.split(','))
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty())
+            .collect();
+        if patterns.is_empty() {
+            return;
+        }
+        let mut map = vec![NONE; self.entries.len()];
+        let mut new_entries: Vec<Entry> = Vec::with_capacity(self.entries.len());
+        let mut new_names: Vec<u8> = Vec::with_capacity(self.names.len());
+        let mut stack = vec![0u32];
+        while let Some(old) = stack.pop() {
+            let e = &self.entries[old as usize];
+            let name = e.name(&self.names);
+            let excluded = old != 0 && patterns.iter().any(|p| crate::util::glob_match(p, name));
+            if excluded {
+                continue;
+            }
+            let new_idx = new_entries.len() as u32;
+            map[old as usize] = new_idx;
+            let new_parent = if old == 0 {
+                NONE
+            } else {
+                map[e.parent as usize]
+            };
+            let (off, len) = push_name(&mut new_names, name);
+            let mut ne = e.clone();
+            ne.parent = new_parent;
+            ne.first_child = NONE;
+            ne.next_sibling = NONE;
+            ne.name_off = off;
+            ne.name_len = len;
+            new_entries.push(ne);
+            let mut c = e.first_child;
+            while c != NONE {
+                stack.push(c);
+                c = self.entries[c as usize].next_sibling;
+            }
+        }
+        self.entries = new_entries;
+        self.names = new_names;
+        self.rebuild_links();
+        self.aggregate(0);
+        self.meta.hard_links = self.entries.iter().filter(|e| e.is_link_dup).count() as u64;
+        self.meta.reparse_points = self.entries.iter().filter(|e| e.is_reparse()).count() as u64;
+        self.meta.excludes = patterns;
     }
 
     /// Relative path from the result root to entry `idx` (empty for root).

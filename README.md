@@ -5,16 +5,22 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#engines-and-elevation)
 [![Rust](https://img.shields.io/badge/rust-2021-orange.svg)](Cargo.toml)
+[![MCP](https://img.shields.io/badge/MCP-stdio%20server-8A2BE2.svg)](#ai--agents)
 
-**High-performance filesystem intelligence CLI — Windows-first, also runs on macOS and Linux.**
+**The disk analyzer for the AI era — high-performance filesystem intelligence CLI, Windows-first, also runs on macOS and Linux.**
 
-DiskX tells you what is consuming storage — fast. On Windows NTFS volumes it reads the Master File Table (`$MFT`) directly (the technique behind WizTree) instead of walking directories, reconstructs the full directory hierarchy, and reports logical vs. allocated sizes. When raw volume access is unavailable (not elevated, non-NTFS) — and on **macOS and Linux** — it uses a fast parallel portable scanner and tells you exactly which engine was used. The portable engine on Unix reads allocated sizes from filesystem block counts (sparse-aware), detects hard links via device+inode, and never follows symlinks.
+DiskX tells you what is consuming storage — fast — and makes that knowledge usable by both humans and AI agents. On Windows NTFS volumes it reads the Master File Table (`$MFT`) directly (the technique behind WizTree) instead of walking directories, reconstructs the full directory hierarchy, and reports logical vs. allocated sizes. When raw volume access is unavailable (not elevated, non-NTFS) — and on **macOS and Linux** — it uses a fast parallel portable scanner and tells you exactly which engine was used. The portable engine on Unix reads allocated sizes from filesystem block counts (sparse-aware), detects hard links via device+inode, and never follows symlinks.
 
 ```powershell
-diskx
-diskx C:\Users\Me\Downloads
-diskx explore
+diskx                                  # storage summary
+diskx search "*.zip"                   # find files fast
+diskx cleanup                          # read-only cleanup candidates
+diskx report -o report.html            # shareable HTML report
+diskx mcp                              # MCP server for AI agents (Claude, Cursor, OpenCode, ...)
+diskx explore                          # interactive TUI with treemap
 ```
+
+**Why "for the AI era"?** DiskX ships machine-readable **JSON, YAML and CSV**, a built-in **MCP server** (`diskx mcp`) exposing nine read-only analysis tools, a ready-to-paste **agent prompt** (`diskx prompt`), self-contained **HTML reports**, and a strict read-only safety model so agents can investigate storage without risking user data.
 
 ---
 
@@ -27,9 +33,12 @@ diskx explore
   - Streams the MFT in 8 MB batches; parsing is parallelised per record.
 - **Portable engine (Windows, macOS, Linux)** — parallel recursive scan with `std::fs`/`read_dir`, no elevation needed, works on any filesystem. Reparse points / symlinks are recorded but never followed. On Windows allocated sizes are cluster-rounded estimates (clearly marked); on Unix they come from filesystem block counts (`st_blocks`, sparse-aware) and hard links are detected via device+inode.
 - **Optional validated cache** — `--cache` stores a volume snapshot in `%LOCALAPPDATA%\DiskX\cache` on Windows (`$XDG_CACHE_HOME/diskx` or `~/.cache/diskx` on Unix). A cache hit is only accepted when the volume serial, MFT valid data length, USN journal ID and next USN all match the live volume, so stale data is never returned silently. `--refresh` forces a new scan and rewrites the cache; `diskx cache status|clear` manages snapshots. Caching applies to NTFS MFT snapshots (Windows).
-- **Rich analysis** — largest files, ranked directories, extension breakdown, staged duplicate detection (size → 64 KB prefix hash → full BLAKE3), empty files/directories (including nested empty directories), storage insights (large files, old files, temp/cache/build dirs, size and age distributions), directory tree.
-- **Scriptable output** — stable `diskx/v1` JSON for every command, full entry-level CSV export (`--csv FILE` or `-` for stdout), glob filtering (`--filter "*.zip"`).
-- **Interactive TUI** (`diskx explore`) — directory explorer with sorting, live search, extension filter, metadata popup, open in Explorer, rescan, largest-files view, extension view and a proportional terminal **treemap**.
+- **Rich analysis** — largest files, ranked directories, extension breakdown, staged duplicate detection (size → 64 KB prefix hash → full BLAKE3), empty files/directories (including nested empty directories), storage insights (large, old and cold files, temp/cache/build dirs, size and age distributions), directory tree.
+- **Search & targeting** — `diskx search <pattern>` (substring or glob over names and paths), plus `--exclude`, `--filter`, `--extension`, `--min-size`, `--max-size`, `--older-than`, `--newer-than` across commands.
+- **Cleanup intelligence (read-only)** — `diskx cleanup` groups cleanup candidates (temp/cache/build dirs, large/old logs, old installers, crash dumps, large old files) with reasons and sizes. Nothing is ever deleted; an opt-in `--export-script` writes a reviewable script that moves chosen items to the Recycle Bin / trash.
+- **Scriptable output** — stable `diskx/v1` JSON and YAML for every command, self-contained **HTML reports** (`diskx report`), full entry-level CSV export (`--csv FILE` or `-` for stdout), shell completions.
+- **AI & agent ready** — built-in **MCP stdio server** (`diskx mcp`) with tools `scan`, `search`, `largest`, `folders`, `extensions`, `duplicates`, `empty`, `insights`, `cleanup`; `diskx prompt` prints a ready-to-use agent guide; `AGENTS.md` documents usage for coding agents.
+- **Interactive TUI** (`diskx explore`) — directory explorer with sorting, live search, extension filter, metadata popup, open in file manager, rescan, largest-files view, extension view and a proportional terminal **treemap**.
 - **Read-only by design** — DiskX never deletes or modifies files.
 
 ---
@@ -49,7 +58,7 @@ curl.exe -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.p
 .\install.ps1
 
 # Pin a release, choose a directory, or force a fresh download from GitHub Releases
-.\install.ps1 -Version v0.3.0
+.\install.ps1 -Version v0.4.0
 .\install.ps1 -InstallDir "D:\Tools\bin"
 .\install.ps1 -FromRelease
 
@@ -73,9 +82,9 @@ The installer:
 curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh
 
 # Pin a version, choose a directory, or pass options after `sh -s --`
-curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh -s -- --version v0.3.0
+curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh -s -- --version v0.4.0
 curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh -s -- --dir "$HOME/bin"
-DISKX_VERSION=v0.3.0 curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh
+DISKX_VERSION=v0.4.0 curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh
 
 # Uninstall (optionally remove the cache directory too)
 curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh -s -- --uninstall
@@ -103,18 +112,18 @@ WinGet manifests live in `packaging/winget/manifests/h/hariharen9/Diskx/<version
 # Install from the local manifest files in this repository.
 # Local manifests must be enabled once (as administrator):
 #   winget settings --enable LocalManifestFiles
-winget install -m packaging\winget\manifests\h\hariharen9\Diskx\0.3.0
+winget install -m packaging\winget\manifests\h\hariharen9\Diskx\0.4.0
 
 # Or, once the manifest is accepted into the community repository:
 winget install hariharen9.Diskx
 ```
 
-The manifests use the WinGet portable installer schema and validate with `winget validate --manifest <dir>`. To submit them to the community repository, run `wingetcreate submit packaging\winget\manifests\h\hariharen9\Diskx\0.3.0`.
+The manifests use the WinGet portable installer schema and validate with `winget validate --manifest <dir>`. To submit them to the community repository, run `wingetcreate submit packaging\winget\manifests\h\hariharen9\Diskx\0.4.0`.
 
 ### Cargo (crates.io / from source)
 
 ```sh
-cargo install diskx          # from crates.io (published: diskx 0.3.0)
+cargo install diskx          # from crates.io (published: diskx 0.4.0)
 cargo install --path .       # from a local checkout
 cargo build --release        # build only: target/release/diskx(.exe)
 ```
@@ -168,6 +177,12 @@ diskx tree [PATH]                ASCII directory tree with sizes
 diskx explore [PATH]             Interactive TUI
 diskx info [PATH]                Volume/filesystem info and engine availability
 diskx cache status | clear       Manage cached volume snapshots
+diskx search <pattern> [PATH]    Search files/dirs by substring or glob (*, ?)
+diskx cleanup [PATH]             Read-only cleanup candidates + optional --export-script FILE
+diskx report [PATH] -o FILE      Self-contained HTML report (--open to launch it)
+diskx prompt [--format json]     Print a ready-to-use prompt/guide for AI agents
+diskx mcp                        Run a stdio MCP server for AI agents (9 read-only tools)
+diskx completions <shell>        Generate shell completions (bash, zsh, fish, powershell, elvish)
 ```
 
 ### Common options
@@ -177,12 +192,18 @@ diskx cache status | clear       Manage cached volume snapshots
 | `--volume <VOLUME>` | all scan-based commands | Analyse a whole volume: a drive like `C:` on Windows, or a mount path like `/` on Unix |
 | `--engine <auto\|ntfs\|portable>` | scan-based commands | Scanner selection (default `auto`) |
 | `--cache` / `--no-cache` / `--refresh` | scan-based commands | Cache control (cache is opt-in) |
-| `--filter <GLOB>` | scan, largest, extensions, duplicates, empty | Case-insensitive glob on file names; comma-separated patterns allowed (`"*.zip,*.iso"`) |
+| `--exclude <GLOB>` | all scan-based commands | Prune entries whose name matches (comma separated, e.g. `"node_modules,*.log"`); directories are pruned with their subtree |
+| `--filter <GLOB>` | all analysis commands | Case-insensitive glob on file names; comma-separated patterns allowed (`"*.zip,*.iso"`) |
+| `--extension <EXT>` | all analysis commands | Only include files with these extensions (comma separated, e.g. `"zip,iso"`) |
+| `--min-size` / `--max-size <SIZE>` | all analysis commands | File size range, e.g. `100MB`, `1GB` |
+| `--older-than` / `--newer-than <AGE>` | all analysis commands | Modification age, e.g. `90d`, `6m`, `2y`, `7d` |
+| `--type <file\|dir\|any>` | search | Entry type to match |
+| `--export-script <FILE>` | cleanup | Write an opt-in, reviewable cleanup script (Recycle Bin / trash); nothing is deleted by DiskX |
 | `--top, -n <N>` | all | Rows/groups to show (default 20) |
-| `--sort <logical\|allocated\|name\|modified>` | scan, largest, folders | Sort key (default `logical`) |
+| `--sort <logical\|allocated\|name\|modified>` | scan, largest, folders, search | Sort key (default `logical`) |
 | `--depth <N>` | folders, tree | Depth limit (`tree` default 3) |
-| `--min-size <SIZE>` | duplicates | Minimum size, e.g. `1MB`, `500KB` (default 1 byte) |
-| `--json` | all except tree | Print `diskx/v1` JSON to stdout |
+| `--json` | all except tree/explore/report | Print `diskx/v1` JSON to stdout |
+| `--yaml` | all except tree/explore/report | Print YAML to stdout |
 | `--csv <FILE>` | scan-based commands | Export every entry as CSV (`-` for stdout) |
 | `--color <auto\|always\|never>` | all except explore | ANSI colour control (also honours `NO_COLOR`) |
 | `--no-progress` | all scan-based commands | Disable the stderr progress line |
@@ -212,6 +233,24 @@ diskx duplicates D:\ --min-size 10MB --json
 
 # Export the full entry list
 diskx scan C:\Users\Me --csv entries.csv
+
+# Find files by pattern, only large old ones
+diskx search "*.zip" C:\Games --min-size 100MB --older-than 1y --json
+
+# Exclude noisy folders from every total
+diskx scan C:\Projects --exclude "node_modules,target,.git"
+
+# Read-only cleanup candidates + opt-in reviewable script
+diskx cleanup C:\Users\Me --json
+diskx cleanup C:\Users\Me --export-script cleanup.ps1
+
+# HTML report and YAML output
+diskx report C:\Users\Me -o report.html --open
+diskx scan C:\Users\Me --yaml --top 5
+
+# AI agent prompt and MCP server
+diskx prompt
+diskx mcp
 ```
 
 ---
@@ -222,13 +261,21 @@ diskx scan C:\Users\Me --csv entries.csv
 
 Every JSON document contains `"schema": "diskx/v1"` and `"command"`. The `scan` document includes:
 
-- `meta`: target, engine, duration, volume info (serial, filesystem, total/free bytes, geometry), cache info, warnings
+- `meta`: target, engine, duration, volume info (serial, filesystem, total/free bytes, geometry), cache info, `excludes`, warnings
 - `sizes`: `logical_bytes`, `allocated_bytes`, `unique_allocated_bytes`, `allocated_estimated`
 - `counts`: `files`, `unique_files`, `directories`, `hard_links`, `reparse_points`, `errors`
 - `largest_directories`, `largest_files`, `extensions`
-- `filtered` when `--filter` is used
+- `filters` (active file-level filters) and `filtered` totals when filters are used
 
-Other commands provide `files` (`largest`), `directories` (`folders`), `extensions` (`extensions`), `groups` + `totals` (`duplicates`), `empty_files` / `empty_directories` / `leaf_empty_directories` (`empty`), and insight sections (`insights`). JSON is pretty-printed with deterministic key order.
+Other commands provide `files` (`largest`), `directories` (`folders`), `extensions` (`extensions`), `groups` + `totals` (`duplicates`), `empty_files` / `empty_directories` / `leaf_empty_directories` (`empty`), insight sections (`insights`), `matches` (`search`), and `categories` (`cleanup`). JSON is pretty-printed with deterministic key order.
+
+### YAML
+
+`--yaml` prints the same document as JSON in YAML (mutually exclusive with `--json`):
+
+```powershell
+diskx scan C:\Games --yaml --top 5
+```
 
 ### CSV
 
@@ -237,6 +284,105 @@ Other commands provide `files` (`largest`), `directories` (`folders`), `extensio
 ```text
 path,name,type,logical_bytes,allocated_bytes,modified_utc,created_utc,attributes,record,hardlink_duplicate
 ```
+
+### HTML report
+
+`diskx report [PATH] -o report.html [--open]` writes a self-contained, dark-themed HTML report (inline CSS/JS, no external requests): summary cards, largest directories/files with bars, extensions, insights and cleanup candidates, plus a live table filter box.
+
+---
+
+## AI & agents
+
+DiskX is built to be used by AI assistants and coding agents as well as humans — safely, read-only, and with structured output.
+
+### MCP server (`diskx mcp`)
+
+DiskX includes a **stdio Model Context Protocol server** (newline-delimited JSON-RPC 2.0). Add it to your MCP client (Claude Desktop, Cursor, OpenCode, VS Code, ...):
+
+```json
+{
+  "mcpServers": {
+    "diskx": {
+      "command": "diskx",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Exposed read-only tools (all accept `path`/`volume`, `top`, `sort`, `exclude`, `filter`, `extension`, `min_size`, `max_size`, `older_than`, `newer_than` as applicable, and return `diskx/v1` JSON text):
+
+| Tool | What it returns |
+|---|---|
+| `scan` | Summary: totals, counts, largest dirs/files, extensions, warnings |
+| `search` | Files/directories matching a substring or glob (`pattern` required, `type`: file/dir/any) |
+| `largest` | Largest files by logical/allocated size |
+| `folders` | Directories ranked by descendant size (optional `depth`) |
+| `extensions` | Storage breakdown by extension |
+| `duplicates` | Duplicate groups confirmed by BLAKE3 (`min_size` defaults to 1MB in MCP) |
+| `empty` | Empty files and directories |
+| `insights` | Large/old/cold files, temp/cache dirs, size & age distribution |
+| `cleanup` | Read-only cleanup candidates grouped by category |
+
+MCP clients should discover tools via `initialize` → `tools/list` → `tools/call`. No tool deletes or modifies files.
+
+### Agent prompt (`diskx prompt`)
+
+Print a ready-to-paste system prompt describing DiskX commands, JSON fields, workflows and safety rules:
+
+```powershell
+diskx prompt                 # Markdown
+diskx prompt --format json   # JSON with prompt text + MCP config hint
+```
+
+The same guidance lives in [AGENTS.md](AGENTS.md) for coding agents that read repository instructions.
+
+### Why agents like DiskX
+
+- **Structured by default**: `--json`, `--yaml`, CSV, HTML.
+- **Safe**: strictly read-only; cleanup is advisory and script export is opt-in and never executed by DiskX.
+- **Fast**: NTFS MFT engine on Windows, parallel portable scanner elsewhere.
+- **Honest**: reports engine, warnings and estimated vs. real allocation.
+- **Discoverable**: `diskx --help` documents every command; shell completions available via `diskx completions <shell>`.
+
+---
+
+## Search, filters & targeting
+
+```powershell
+diskx search "*.log" C:\Projects --type file --min-size 10MB --older-than 90d --json
+diskx search node_modules --type dir
+diskx largest D:\ --extension zip,iso --max-size 5GB
+diskx folders C:\Projects --exclude "node_modules,target,.git" --depth 2
+diskx scan C:\Users\Me --newer-than 7d --json
+```
+
+- **`--exclude <GLOB>`** prunes matching entries (and whole subtrees for directories) from the index, so every total and analysis reflects the exclusion. Portable scans skip excluded entries during traversal.
+- **`--filter`, `--extension`, `--min-size`, `--max-size`, `--older-than`, `--newer-than`** filter files for listings and file-based analyses; the summary prints filtered totals and the JSON exposes them under `filtered`.
+- **`search`** matches case-insensitively against both the name and relative path; patterns containing `*` or `?` are globs, otherwise substrings. Files also respect the active file filters; directories match by pattern/type.
+
+---
+
+## Cleanup candidates (read-only)
+
+`diskx cleanup [PATH]` inspects the index and groups potential cleanup candidates with sizes, paths and reasons:
+
+| Category | What it flags |
+|---|---|
+| `temp_cache` | Temp/cache/log/build directories (`Temp`, `tmp`, `cache`, `node_modules`, `target`, `dist`, `build`, `.venv`, `.next`, `__pycache__`, `CrashDumps`, `GPUCache`, `Code Cache`, `Windows.old`, `SoftwareDistribution\Download`, ...). Shallowest match wins; nested matches are not double-counted. |
+| `old_logs` | `.log` files ≥ 50 MB, or ≥ 10 MB and older than 90 days |
+| `old_installers` | `.msi`, `.msix`, `.msp`, `.dmg`, `.pkg`, `.deb`, `.rpm` older than 90 days |
+| `crash_dumps` | `.dmp` files |
+| `large_old_files` | Informational: files ≥ 500 MB not modified for over a year |
+
+Nothing is ever deleted. For an opt-in, reviewable action, export a script:
+
+```powershell
+diskx cleanup C:\Users\Me --export-script cleanup.ps1   # Windows: moves listed items to the Recycle Bin
+diskx cleanup /home/me --export-script cleanup.sh       # Unix: uses trash-cli / gio trash / Finder
+```
+
+The script lists the selected candidate paths and uses the OS recycle/trash mechanism. **Review it before running** — DiskX never executes it for you.
 
 ---
 
@@ -307,6 +453,7 @@ The suite covers:
 - **Live NTFS MFT engine tests** (elevated Windows CI runners): MFT vs. portable parity on a real fixture, hard-link accounting, duplicates through MFT paths, `info` availability, and cache refresh/validation/clear with an isolated cache directory. They skip cleanly when the process is not elevated.
 - **Unix portable tests** (Linux/macOS): hard links, symlinks, sparse files, path separators, `--volume`, `info`, engine errors and cache-flag warnings.
 - **Long path test**: scanning paths longer than the legacy 260-character Windows limit.
+- AI-era features (`tests/ai_features.rs`): search, excludes, extension/size/age filters, cleanup report + opt-in script export (verifies nothing is deleted), YAML output, HTML report, prompt, shell completions, and the MCP stdio protocol (`initialize`, `tools/list`, `tools/call`, error handling).
 - TUI render/navigation test through Ratatui's `TestBackend`.
 
 ---
@@ -335,8 +482,11 @@ src/
 ├── model.rs         Entry / ScanResult index, tree links, aggregation, subtree compaction
 ├── format.rs        Size/time/count formatting, ANSI palette
 ├── util.rs          Glob matching, extension parsing, progress reporter
-├── analysis.rs      Largest files/dirs, extensions, duplicates, empty, insights
-├── output.rs        Human tables, JSON documents, CSV writer
+├── analysis.rs      Largest files/dirs, extensions, duplicates, empty, insights, search, cleanup
+├── output.rs        Human tables, JSON/YAML documents, CSV writer
+├── report.rs        Self-contained HTML report generator
+├── prompt.rs        Ready-to-use AI agent prompt/guide
+├── mcp.rs           Stdio MCP (Model Context Protocol) server
 ├── cache.rs         Validated binary volume-snapshot cache
 ├── tui.rs           Ratatui explorer, treemap, largest/extensions views
 └── scan/
@@ -347,8 +497,12 @@ src/
         ├── mft.rs     [all platforms] FILE record parser (fixups, attributes, data runs)
         └── mod.rs     [Windows live] MFT streaming, hierarchy builder, target subtree, cache
 
-install.ps1          Windows installer (local build or GitHub Releases)
-install.sh           macOS / Linux installer (GitHub Releases)
+install.ps1          Windows installer (local build or GitHub Releases, SHA-256 verified)
+install.sh           macOS / Linux installer (GitHub Releases, SHA-256 verified)
+AGENTS.md            Instructions for AI coding agents using DiskX
+bucket/diskx.json    Scoop bucket manifest
+packaging/winget/    WinGet manifests (per version)
+scripts/update_manifests.py  Release automation: updates Scoop/WinGet manifests from SHA256SUMS
 
 .github/
 ├── workflows/ci.yml       CI: fmt, clippy (-D warnings) + tests/build on Windows, Linux, macOS

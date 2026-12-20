@@ -1,11 +1,10 @@
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 use diskx::cli::*;
 use diskx::format::{human_size, now_unix, Palette};
 use diskx::model::*;
-use diskx::{analysis, cache, format, output, scan, tui, util};
-use serde_json::json;
-use std::path::PathBuf;
-use std::time::Instant;
+use diskx::{analysis, cache, format, mcp, output, prompt, report, scan, tui, util};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
 
 fn main() {
     util::install_cancel_handler();
@@ -38,6 +37,12 @@ fn run(cli: Cli) -> Result<(), String> {
         Cmd::Explore(c) => cmd_explore(c),
         Cmd::Info(c) => cmd_info(c),
         Cmd::Cache(c) => cmd_cache(c),
+        Cmd::Search(c) => cmd_search(c),
+        Cmd::Cleanup(c) => cmd_cleanup(c),
+        Cmd::Report(c) => cmd_report(c),
+        Cmd::Prompt(c) => cmd_prompt(c),
+        Cmd::Mcp(_) => mcp::run_mcp(),
+        Cmd::Completions(c) => cmd_completions(c),
     }
 }
 
@@ -48,6 +53,7 @@ fn scan_opts(s: &ScanArgs) -> scan::ScanOptions {
         no_cache: s.no_cache,
         refresh: s.refresh,
         show_progress: !s.no_progress,
+        excludes: s.exclude.clone(),
     }
 }
 
@@ -67,10 +73,18 @@ fn do_scan(s: &ScanArgs) -> Result<ScanResult, String> {
     scan::scan_path(&target, is_vol, &opts).map_err(|e| e.to_string())
 }
 
-fn print_json(v: &serde_json::Value) -> Result<(), String> {
+fn print_json(v: &Value) -> Result<(), String> {
     let s = serde_json::to_string_pretty(v).map_err(|e| e.to_string())?;
     println!("{}", s);
     Ok(())
+}
+
+fn emit_structured(v: &Value, out: &OutputArgs) -> Result<(), String> {
+    if out.json {
+        print_json(v)
+    } else {
+        output::print_yaml(v)
+    }
 }
 
 /// Export CSV if requested. Returns true if entries were written to stdout.
@@ -91,29 +105,18 @@ fn export_csv_if(res: &ScanResult, out: &OutputArgs) -> Result<bool, String> {
 
 fn cmd_scan(c: ScanCmd) -> Result<(), String> {
     let pal = Palette::new(c.out.color.into());
-    let start = Instant::now();
     let res = do_scan(&c.scan)?;
     let csv_stdout = export_csv_if(&res, &c.out)?;
-    if c.out.json {
+    let filter = c.scan.file_filter();
+    let sort: analysis::SortKey = c.scan.sort.into();
+    if c.out.json || c.out.yaml {
         if csv_stdout {
-            return Err("cannot write both --json and --csv - to stdout".into());
+            return Err("cannot write both structured output and --csv - to stdout".into());
         }
-        let v = output::summary_json(
-            &res,
-            c.scan.top,
-            c.scan.filter.as_deref(),
-            c.scan.sort.into(),
-        );
-        print_json(&v)?;
+        let v = output::summary_json(&res, c.scan.top, &filter, sort);
+        emit_structured(&v, &c.out)?;
     } else if !csv_stdout {
-        output::print_summary(
-            &res,
-            &pal,
-            c.scan.top,
-            c.scan.filter.as_deref(),
-            c.scan.sort.into(),
-        );
-        let _ = start;
+        output::print_summary(&res, &pal, c.scan.top, &filter, sort);
     }
     Ok(())
 }
@@ -122,18 +125,15 @@ fn cmd_largest(c: LargestCmd) -> Result<(), String> {
     let pal = Palette::new(c.out.color.into());
     let res = do_scan(&c.scan)?;
     let csv_stdout = export_csv_if(&res, &c.out)?;
+    let filter = c.scan.file_filter();
     let sort: analysis::SortKey = c.scan.sort.into();
-    let rows = analysis::largest_files(&res, c.scan.top, sort, c.scan.filter.as_deref());
-    if c.out.json {
+    let rows = analysis::largest_files(&res, c.scan.top, sort, &filter);
+    if c.out.json || c.out.yaml {
         if csv_stdout {
-            return Err("cannot write both --json and --csv - to stdout".into());
+            return Err("cannot write both structured output and --csv - to stdout".into());
         }
-        print_json(&output::largest_json(
-            &res,
-            &rows,
-            sort,
-            c.scan.filter.as_deref(),
-        ))?;
+        let v = output::largest_json(&res, &rows, sort, &filter);
+        emit_structured(&v, &c.out)?;
     } else if !csv_stdout {
         output::print_largest(&res, &pal, &rows, sort);
     }
@@ -146,11 +146,12 @@ fn cmd_folders(c: FoldersCmd) -> Result<(), String> {
     let csv_stdout = export_csv_if(&res, &c.out)?;
     let sort: analysis::SortKey = c.scan.sort.into();
     let rows = analysis::largest_dirs(&res, c.scan.top, sort, c.depth);
-    if c.out.json {
+    if c.out.json || c.out.yaml {
         if csv_stdout {
-            return Err("cannot write both --json and --csv - to stdout".into());
+            return Err("cannot write both structured output and --csv - to stdout".into());
         }
-        print_json(&output::folders_json(&res, &rows, c.depth, sort))?;
+        let v = output::folders_json(&res, &rows, c.depth, sort);
+        emit_structured(&v, &c.out)?;
     } else if !csv_stdout {
         output::print_folders(&res, &pal, &rows, c.depth, sort);
     }
@@ -161,18 +162,16 @@ fn cmd_extensions(c: ExtensionsCmd) -> Result<(), String> {
     let pal = Palette::new(c.out.color.into());
     let res = do_scan(&c.scan)?;
     let csv_stdout = export_csv_if(&res, &c.out)?;
-    let rows = analysis::extension_stats(&res, c.scan.filter.as_deref());
-    if c.out.json {
+    let filter = c.scan.file_filter();
+    let rows = analysis::extension_stats(&res, &filter);
+    if c.out.json || c.out.yaml {
         if csv_stdout {
-            return Err("cannot write both --json and --csv - to stdout".into());
+            return Err("cannot write both structured output and --csv - to stdout".into());
         }
-        print_json(&output::extensions_json(
-            &res,
-            &rows,
-            c.scan.filter.as_deref(),
-        ))?;
+        let v = output::extensions_json(&res, &rows, &filter);
+        emit_structured(&v, &c.out)?;
     } else if !csv_stdout {
-        output::print_extensions(&res, &pal, &rows, c.scan.filter.as_deref());
+        output::print_extensions(&res, &pal, &rows, &filter);
     }
     Ok(())
 }
@@ -181,23 +180,19 @@ fn cmd_duplicates(c: DuplicatesCmd) -> Result<(), String> {
     let pal = Palette::new(c.out.color.into());
     let res = do_scan(&c.scan)?;
     let csv_stdout = export_csv_if(&res, &c.out)?;
+    let filter = c.scan.file_filter();
     let progress = util::Progress::new(!c.scan.no_progress, "Finding duplicates");
-    let rep =
-        analysis::find_duplicates(&res, c.min_size, c.scan.filter.as_deref(), Some(&progress));
+    let rep = analysis::find_duplicates(&res, &filter, Some(&progress));
     drop(progress);
     if util::is_cancelled() {
         return Err("cancelled".into());
     }
-    if c.out.json {
+    if c.out.json || c.out.yaml {
         if csv_stdout {
-            return Err("cannot write both --json and --csv - to stdout".into());
+            return Err("cannot write both structured output and --csv - to stdout".into());
         }
-        print_json(&output::duplicates_json(
-            &res,
-            &rep,
-            c.min_size,
-            c.scan.filter.as_deref(),
-        ))?;
+        let v = output::duplicates_json(&res, &rep, &filter);
+        emit_structured(&v, &c.out)?;
     } else if !csv_stdout {
         output::print_duplicates(&res, &pal, &rep, c.scan.top);
     }
@@ -208,12 +203,14 @@ fn cmd_empty(c: EmptyCmd) -> Result<(), String> {
     let pal = Palette::new(c.out.color.into());
     let res = do_scan(&c.scan)?;
     let csv_stdout = export_csv_if(&res, &c.out)?;
-    let rep = analysis::find_empty(&res, c.scan.filter.as_deref());
-    if c.out.json {
+    let filter = c.scan.file_filter();
+    let rep = analysis::find_empty(&res, &filter);
+    if c.out.json || c.out.yaml {
         if csv_stdout {
-            return Err("cannot write both --json and --csv - to stdout".into());
+            return Err("cannot write both structured output and --csv - to stdout".into());
         }
-        print_json(&output::empty_json(&res, &rep))?;
+        let v = output::empty_json(&res, &rep, &filter);
+        emit_structured(&v, &c.out)?;
     } else if !csv_stdout {
         output::print_empty(&res, &pal, &rep, c.scan.top);
     }
@@ -225,11 +222,12 @@ fn cmd_insights(c: InsightsCmd) -> Result<(), String> {
     let res = do_scan(&c.scan)?;
     let csv_stdout = export_csv_if(&res, &c.out)?;
     let ins = analysis::insights(&res);
-    if c.out.json {
+    if c.out.json || c.out.yaml {
         if csv_stdout {
-            return Err("cannot write both --json and --csv - to stdout".into());
+            return Err("cannot write both structured output and --csv - to stdout".into());
         }
-        print_json(&output::insights_json(&res, &ins))?;
+        let v = output::insights_json(&res, &ins);
+        emit_structured(&v, &c.out)?;
     } else if !csv_stdout {
         output::print_insights(&res, &pal, &ins);
     }
@@ -240,9 +238,10 @@ fn cmd_tree(c: TreeCmd) -> Result<(), String> {
     let pal = Palette::new(c.out.color.into());
     let res = do_scan(&c.scan)?;
     let csv_stdout = export_csv_if(&res, &c.out)?;
-    if c.out.json {
+    if c.out.json || c.out.yaml {
         return Err(
-            "tree does not support --json; use `diskx folders --json` or `diskx --json`".into(),
+            "tree does not support --json/--yaml; use `diskx folders --json` or `diskx --json`"
+                .into(),
         );
     }
     if !csv_stdout {
@@ -256,6 +255,165 @@ fn cmd_explore(c: ExploreCmd) -> Result<(), String> {
     let opts = scan_opts(&c.scan);
     let res = scan::scan_path(&target, is_vol, &opts).map_err(|e| e.to_string())?;
     tui::run(res, target, is_vol, opts).map_err(|e| e.to_string())
+}
+
+fn cmd_search(c: SearchCmd) -> Result<(), String> {
+    let pal = Palette::new(c.out.color.into());
+    let res = do_scan(&c.scan)?;
+    let csv_stdout = export_csv_if(&res, &c.out)?;
+    let filter = c.scan.file_filter();
+    let sort: analysis::SortKey = c.scan.sort.into();
+    let st = match c.kind {
+        SearchTypeArg::File => analysis::SearchType::File,
+        SearchTypeArg::Dir => analysis::SearchType::Dir,
+        SearchTypeArg::Any => analysis::SearchType::Any,
+    };
+    let (rows, total) = analysis::search(&res, &c.pattern, st, &filter, sort, c.scan.top);
+    if c.out.json || c.out.yaml {
+        if csv_stdout {
+            return Err("cannot write both structured output and --csv - to stdout".into());
+        }
+        let v = output::search_json(&res, &rows, total, &c.pattern, st, &filter, sort);
+        emit_structured(&v, &c.out)?;
+    } else if !csv_stdout {
+        output::print_search(&res, &pal, &rows, total, &c.pattern, &filter);
+    }
+    Ok(())
+}
+
+fn build_cleanup_script(res: &ScanResult, rep: &analysis::CleanupReport) -> String {
+    let mut entries: Vec<(String, bool)> = Vec::new();
+    for c in &rep.categories {
+        if c.id == "large_old_files" {
+            continue;
+        }
+        for e in &c.entries {
+            let abs = res.abs_path(e.idx).to_string_lossy().to_string();
+            if !entries.iter().any(|(p, _)| p == &abs) {
+                entries.push((abs, e.is_dir));
+            }
+        }
+    }
+    let mut s = String::new();
+    s.push_str(&format!(
+        "# DiskX cleanup script — generated {} UTC\n",
+        format::format_unix_date(now_unix())
+    ));
+    s.push_str("# REVIEW CAREFULLY before running. Nothing has been deleted by DiskX.\n");
+    if cfg!(windows) {
+        s.push_str("# This script moves the listed items to the Windows Recycle Bin.\n");
+        s.push_str("Add-Type -AssemblyName Microsoft.VisualBasic\n$paths = @(\n");
+        for (p, _) in &entries {
+            s.push_str(&format!("    '{}'\n", p.replace('\'', "''")));
+        }
+        s.push_str(")\nforeach ($p in $paths) {\n    if (Test-Path -LiteralPath $p) {\n        try {\n            $attr = [IO.File]::GetAttributes($p)\n            if (($attr -band [IO.FileAttributes]::Directory) -ne 0) {\n                [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin')\n            } else {\n                [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin')\n            }\n            Write-Host \"Recycled: $p\"\n        } catch {\n            Write-Warning \"Failed to recycle $p : $($_.Exception.Message)\"\n        }\n    } else {\n        Write-Warning \"Not found (skipped): $p\"\n    }\n}\n");
+    } else {
+        s.push_str("#!/bin/sh\n# Moves the listed items to the trash (uses trash-cli, gio or Finder).\nset -eu\nmove_to_trash() {\n    if command -v trash >/dev/null 2>&1; then trash -- \"$1\"\n    elif command -v gio >/dev/null 2>&1; then gio trash -- \"$1\"\n    elif command -v osascript >/dev/null 2>&1; then osascript -e 'tell application \"Finder\" to delete POSIX file (item 1 of argv)' -- \"$1\" >/dev/null\n    else echo \"No trash tool found (install trash-cli); skipping: $1\" >&2; fi\n}\n");
+        for (p, _) in &entries {
+            s.push_str(&format!("move_to_trash '{}'\n", p.replace('\'', "'\\''")));
+        }
+    }
+    s
+}
+
+fn cmd_cleanup(c: CleanupCmd) -> Result<(), String> {
+    let pal = Palette::new(c.out.color.into());
+    let res = do_scan(&c.scan)?;
+    let csv_stdout = export_csv_if(&res, &c.out)?;
+    let filter = c.scan.file_filter();
+    let rep = analysis::cleanup_candidates(&res, &filter, c.scan.top.max(1));
+    if let Some(path) = &c.export_script {
+        let script = build_cleanup_script(&res, &rep);
+        std::fs::write(path, script)
+            .map_err(|e| format!("failed to write cleanup script '{}': {}", path.display(), e))?;
+        if !(c.out.json || c.out.yaml) && !csv_stdout {
+            eprintln!(
+                "  Cleanup script written: {} (review before running; nothing was deleted)",
+                path.display()
+            );
+        }
+    }
+    if c.out.json || c.out.yaml {
+        if csv_stdout {
+            return Err("cannot write both structured output and --csv - to stdout".into());
+        }
+        let v = output::cleanup_json(&res, &rep, &filter);
+        emit_structured(&v, &c.out)?;
+    } else if !csv_stdout {
+        output::print_cleanup(&res, &pal, &rep);
+    }
+    Ok(())
+}
+
+fn open_path(path: &Path) {
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", &path.to_string_lossy()])
+            .spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open").arg(path).spawn();
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+    }
+}
+
+fn cmd_report(c: ReportCmd) -> Result<(), String> {
+    let res = do_scan(&c.scan)?;
+    let filter = c.scan.file_filter();
+    let html = report::generate_html(&res, &filter, c.scan.top.max(10));
+    std::fs::write(&c.output, &html)
+        .map_err(|e| format!("failed to write '{}': {}", c.output.display(), e))?;
+    if c.out.json || c.out.yaml {
+        let v = json!({
+            "schema": output::SCHEMA,
+            "command": "report",
+            "output": c.output.to_string_lossy(),
+            "bytes": html.len(),
+            "meta": output::meta_json(&res),
+        });
+        emit_structured(&v, &c.out)?;
+    } else {
+        println!(
+            "  Report written: {} ({})",
+            c.output.display(),
+            human_size(html.len() as u64)
+        );
+        if c.open {
+            open_path(&c.output);
+        }
+    }
+    Ok(())
+}
+
+fn cmd_prompt(c: PromptCmd) -> Result<(), String> {
+    match c.format {
+        PromptFormat::Markdown => {
+            print!("{}", prompt::AI_PROMPT);
+            Ok(())
+        }
+        PromptFormat::Json => {
+            let v = json!({
+                "schema": output::SCHEMA,
+                "command": "prompt",
+                "name": "diskx",
+                "version": env!("CARGO_PKG_VERSION"),
+                "prompt": prompt::AI_PROMPT,
+                "mcp": {"command": "diskx", "args": ["mcp"]},
+            });
+            print_json(&v)
+        }
+    }
+}
+
+fn cmd_completions(c: CompletionsCmd) -> Result<(), String> {
+    let mut cmd = Cli::command();
+    clap_complete::generate(c.shell, &mut cmd, "diskx", &mut std::io::stdout());
+    Ok(())
 }
 
 fn cmd_cache(c: CacheCmd) -> Result<(), String> {
@@ -375,7 +533,7 @@ fn cmd_info(c: InfoCmd) -> Result<(), String> {
         }
     }
     let mft_available = mft.is_some();
-    if c.json {
+    if c.json || c.yaml {
         let v = json!({
             "schema": output::SCHEMA,
             "command": "info",
@@ -408,7 +566,11 @@ fn cmd_info(c: InfoCmd) -> Result<(), String> {
             "mft_engine_error": engine_error,
             "timestamp_unix": now_unix(),
         });
-        return print_json(&v);
+        return if c.json {
+            print_json(&v)
+        } else {
+            output::print_yaml(&v)
+        };
     }
     println!();
     println!("  {}", pal.header("DISKX  ·  VOLUME / FILESYSTEM INFO"));

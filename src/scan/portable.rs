@@ -188,6 +188,7 @@ struct Ctx {
     reparse: AtomicU64,
     cancelled: AtomicBool,
     cluster: u64,
+    excludes: Vec<String>,
 }
 
 #[cfg(unix)]
@@ -299,6 +300,14 @@ fn walk_dir(dir: &Path, parent_idx: u32, ctx: &Ctx) {
             continue;
         };
         let name = ent.file_name().to_string_lossy().to_string();
+        if !ctx.excludes.is_empty()
+            && ctx
+                .excludes
+                .iter()
+                .any(|p| crate::util::glob_match(p, &name))
+        {
+            continue;
+        }
         let Ok(ft) = ent.file_type() else {
             ctx.errors.fetch_add(1, Ordering::Relaxed);
             continue;
@@ -416,6 +425,13 @@ pub fn scan_portable(
         reparse: AtomicU64::new(0),
         cancelled: AtomicBool::new(false),
         cluster: cluster as u64,
+        excludes: opts
+            .excludes
+            .iter()
+            .flat_map(|p| p.split(','))
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty())
+            .collect(),
     };
     walk_dir(target, 0, &ctx);
     if ctx.cancelled.load(Ordering::Relaxed) || crate::util::is_cancelled() {
@@ -468,6 +484,7 @@ pub fn scan_portable(
         warnings,
         cache_used: false,
         cache_age_secs: None,
+        excludes: Vec::new(),
     };
     let mut res = ScanResult {
         meta,
