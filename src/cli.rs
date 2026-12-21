@@ -48,6 +48,8 @@ pub enum Cmd {
     Snapshot(SnapshotCmd),
     /// Compare two snapshots (or a snapshot vs live scan) to see what grew or shrank
     Diff(DiffCmd),
+    /// Auto-detect Git repositories and break down tracked, gitignored, untracked, and .git sizes
+    Git(GitCmd),
     /// Search files and directories by name/path pattern
     Search(SearchCmd),
     /// Find cleanup candidates (read-only report; never deletes)
@@ -361,6 +363,14 @@ pub struct DiffCmd {
 }
 
 #[derive(Args, Debug)]
+pub struct GitCmd {
+    #[command(flatten)]
+    pub scan: ScanArgs,
+    #[command(flatten)]
+    pub out: OutputArgs,
+}
+
+#[derive(Args, Debug)]
 pub struct CacheCmd {
     #[command(subcommand)]
     pub cmd: CacheSub,
@@ -518,6 +528,7 @@ pub fn preprocess_args(args: Vec<String>) -> Vec<String> {
         "cache",
         "snapshot",
         "diff",
+        "git",
         "search",
         "cleanup",
         "report",

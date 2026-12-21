@@ -3,6 +3,7 @@ pub mod cache;
 pub mod cli;
 pub mod errors;
 pub mod format;
+pub mod git_info;
 pub mod inspect;
 pub mod mcp;
 pub mod model;

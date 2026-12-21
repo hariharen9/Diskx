@@ -197,7 +197,7 @@ pub fn print_guide(to_stderr: bool) {
         pal.gray("VS Code:     ")
     ));
 
-    out.push_str(&format!("  {}\n", pal.bold("Available tools (13)")));
+    out.push_str(&format!("  {}\n", pal.bold("Available tools (14)")));
     let tools = [
         (
             "scan",
@@ -231,6 +231,10 @@ pub fn print_guide(to_stderr: bool) {
         (
             "diff",
             "Compare snapshots or snapshot vs live scan ('what ate my disk?')",
+        ),
+        (
+            "git",
+            "Auto-detect Git repos: tracked, gitignored, untracked, and .git sizes",
         ),
         ("session", "Inspect or clear the in-memory MCP scan cache"),
     ];
@@ -599,6 +603,12 @@ fn tool_definitions() -> Vec<Value> {
             "annotations": read_only_annotations("Diff Storage Snapshots")
         }),
         json!({
+            "name": "git",
+            "description": "Auto-detect Git repositories under a path and break down disk usage into tracked, gitignored, untracked, and .git object database sizes plus top ignored folders.",
+            "inputSchema": schema(&[], &[]),
+            "annotations": read_only_annotations("Git Repository Storage")
+        }),
+        json!({
             "name": "session",
             "description": "Inspect or clear the in-memory MCP session scan cache.",
             "inputSchema": {
@@ -724,6 +734,18 @@ fn call_tool(name: &str, args: &Value, session: &mut SessionCache) -> Result<Val
             };
             let rep = crate::snapshot::diff_snapshots(&before, &after, top, min_delta);
             crate::snapshot::diff_json(&rep)
+        }
+        "git" => {
+            let (target, is_volume, engine) = resolve_target_and_engine(args)?;
+            let excludes = arg_str_list(args, "exclude");
+            let refresh = arg_bool(args, "refresh");
+            let top = arg_usize(args, "top", 20).clamp(1, 500);
+            let (res, hit, age_secs, cached_count) =
+                session.get_or_scan(&target, is_volume, engine, excludes, refresh)?;
+            let rep = crate::git_info::analyze_git_repos(res, top);
+            let mut v = crate::git_info::git_report_json(&rep);
+            attach_session_meta(&mut v, hit, age_secs, cached_count);
+            v
         }
         "session" => {
             let action = arg_str(args, "action").unwrap_or_else(|| "status".into());

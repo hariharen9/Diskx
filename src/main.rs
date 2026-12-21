@@ -3,7 +3,8 @@ use diskx::cli::*;
 use diskx::format::{human_size, now_unix, Palette};
 use diskx::model::*;
 use diskx::{
-    analysis, cache, format, inspect, mcp, output, prompt, report, scan, snapshot, tui, util,
+    analysis, cache, format, git_info, inspect, mcp, output, prompt, report, scan, snapshot, tui,
+    util,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -42,6 +43,7 @@ fn run(cli: Cli) -> Result<(), String> {
         Cmd::Cache(c) => cmd_cache(c),
         Cmd::Snapshot(c) => cmd_snapshot(c),
         Cmd::Diff(c) => cmd_diff(c),
+        Cmd::Git(c) => cmd_git(c),
         Cmd::Search(c) => cmd_search(c),
         Cmd::Cleanup(c) => cmd_cleanup(c),
         Cmd::Report(c) => cmd_report(c),
@@ -635,6 +637,24 @@ fn cmd_diff(c: DiffCmd) -> Result<(), String> {
         snapshot::print_diff(&rep, &pal);
         Ok(())
     }
+}
+
+fn cmd_git(c: GitCmd) -> Result<(), String> {
+    let pal = Palette::new(c.out.color.into());
+    let res = do_scan(&c.scan)?;
+    let csv_stdout = export_csv_if(&res, &c.out)?;
+    let rep = git_info::analyze_git_repos(&res, c.scan.top.max(1));
+    if c.out.json || c.out.yaml {
+        if csv_stdout {
+            return Err("cannot write both structured output and --csv - to stdout".into());
+        }
+        let v = git_info::git_report_json(&rep);
+        return emit_structured(&v, &c.out);
+    }
+    if !csv_stdout {
+        git_info::print_git_report(&rep, &pal);
+    }
+    Ok(())
 }
 
 fn cmd_cache(c: CacheCmd) -> Result<(), String> {
