@@ -16,14 +16,17 @@ DiskX tells you what is consuming storage — fast — and makes that knowledge 
 
 ```powershell
 diskx                                  # storage summary
+diskx Cargo.toml                       # deep single-file inspection
+diskx diff                             # what changed? (auto-saves rolling baseline)
+diskx git                              # tracked vs gitignored vs .git storage
 diskx search "*.zip"                   # find files fast
 diskx cleanup                          # read-only cleanup candidates
-diskx report -o report.html            # shareable HTML report
-diskx mcp                              # MCP server for AI agents (Claude, Cursor, OpenCode, ...)
+diskx report -o report.html            # shareable HTML report with interactive treemap
+diskx mcp                              # MCP server for AI agents (14 tools, session cache)
 diskx explore                          # interactive TUI with treemap
 ```
 
-**Why "for the AI era"?** DiskX ships machine-readable **JSON, YAML and CSV**, a built-in **MCP server** (`diskx mcp`) exposing nine read-only analysis tools, a ready-to-paste **agent prompt** (`diskx prompt`), self-contained **HTML reports**, and a strict read-only safety model so agents can investigate storage without risking user data.
+**Why "for the AI era"?** DiskX ships machine-readable **JSON, YAML and CSV** (plus token-efficient **`--compact`**), a built-in **MCP server** (`diskx mcp`) exposing 14 tools with an **in-memory session cache** and beginner setup guide (`--guide` / `--print-config`), **deep single-file inspection** (`diskx <file>`), **automatic diff history** (`diskx diff`), **Git repo storage breakdown** (`diskx git`), self-contained **HTML reports** with an interactive treemap, and a strict non-destructive safety model so agents can investigate storage without risking user data.
 
 ---
 
@@ -39,8 +42,11 @@ diskx explore                          # interactive TUI with treemap
 - **Rich analysis** — largest files, ranked directories, extension breakdown, staged duplicate detection (size → 64 KB prefix hash → full BLAKE3), empty files/directories (including nested empty directories), storage insights (large, old and cold files, temp/cache/build dirs, size and age distributions), directory tree.
 - **Search & targeting** — `diskx search <pattern>` (substring or glob over names and paths), plus `--exclude`, `--filter`, `--extension`, `--min-size`, `--max-size`, `--older-than`, `--newer-than` across commands.
 - **Cleanup intelligence (read-only)** — `diskx cleanup` groups cleanup candidates (temp/cache/build dirs, large/old logs, old installers, crash dumps, large old files) with reasons and sizes. Nothing is ever deleted; an opt-in `--export-script` writes a reviewable script that moves chosen items to the Recycle Bin / trash.
-- **Scriptable output** — stable `diskx/v1` JSON and YAML for every command, self-contained **HTML reports** (`diskx report`), full entry-level CSV export (`--csv FILE` or `-` for stdout), shell completions.
-- **AI & agent ready** — built-in **MCP stdio server** (`diskx mcp`) with tools `scan`, `search`, `largest`, `folders`, `extensions`, `duplicates`, `empty`, `insights`, `cleanup`; `diskx prompt` prints a ready-to-use agent guide; `AGENTS.md` documents usage for coding agents.
+- **Deep single-file inspection** (`diskx <file>` / `diskx file` / `diskx inspect`) — exact on-disk allocated/compressed size (`GetCompressedFileSizeW` on Windows, `st_blocks` on Unix), hard-link paths, NTFS alternate data streams (incl. `:Zone.Identifier` preview) / Unix `xattrs`, elevated NTFS `$MFT` record internals (resident vs extents/fragmentation), cloud placeholder/sparse/compressed flags, magic-byte content sniffing (incl. GGUF/Safetensors/VHDX), extension mismatch warnings, text encoding/line endings, and BLAKE3 hash.
+- **Automatic time & change intelligence** (`diskx diff` / `diskx snapshot`) — run `diskx diff` with zero setup: first run shows recent-activity (mtime) forensics and auto-saves a rolling baseline; later runs diff against the latest snapshot, pinpoint non-overlapping growing **culprits**, and rotate the newest 10 auto-snapshots per target. Manual `snapshot save|list|delete` is also available.
+- **Git repository storage breakdown** (`diskx git`) — auto-detects Git repositories (single repo or multi-repo workspace) from the in-memory index and classifies `tracked`, `ignored`, `untracked`, and `.git` sizes with top ignored directories and zero extra `stat()` calls.
+- **Scriptable output** — stable `diskx/v1` JSON and YAML for every command (including **`diskx tree --json/--yaml`**), token-efficient **`--compact`** mode, self-contained **HTML reports** with an interactive proportional treemap (`diskx report`), full entry-level CSV export (`--csv FILE` or `-` for stdout), shell completions.
+- **AI & agent ready** — built-in **MCP stdio server** (`diskx mcp`) with 14 tools, an **in-memory session cache** (`scan` once, query many), read-only `annotations`, `compact: true` / `refresh: true`, and `--guide` / `--print-config`; `diskx prompt` prints a ready-to-use agent guide; `AGENTS.md` documents usage for coding agents.
 - **Interactive TUI** (`diskx explore`) — directory explorer with sorting, live search, extension filter, metadata popup, open in file manager, rescan, largest-files view, extension view and a proportional terminal **treemap**.
 - **Read-only by design** — DiskX never deletes or modifies files.
 
@@ -168,23 +174,27 @@ diskx explore ~/Downloads
 ## Commands
 
 ```text
-diskx [PATH]                     Summary report for a directory (default)
+diskx [PATH]                     Summary report for a directory, or deep inspection if PATH is a file
 diskx scan [PATH]                Same as above; supports --volume C: (Windows) or --volume / (Unix)
+diskx file <FILE>                Deep single-file inspection (alias: inspect; --hash / --no-hash / --no-mft)
 diskx largest [N] [PATH]         Largest files (N is a shortcut for --top N)
 diskx folders [PATH]             Directories ranked by descendant size
 diskx extensions [PATH]          Storage breakdown by extension
 diskx duplicates [PATH]          Duplicate files (staged hashing)
 diskx empty [PATH]               Empty files and empty directories
 diskx insights [PATH]            Large/old files, temp dirs, size & age distribution
-diskx tree [PATH]                ASCII directory tree with sizes
+diskx tree [PATH]                ASCII directory tree with sizes (also --json / --yaml)
+diskx git [PATH]                 Auto-detect Git repos: tracked, gitignored, untracked, and .git sizes
+diskx diff [BEFORE] [AFTER]      Automatic storage diff (recent-activity fallback + rolling baseline)
+diskx snapshot save|list|delete  Manage saved `.dxsnap` storage snapshots
 diskx explore [PATH]             Interactive TUI
 diskx info [PATH]                Volume/filesystem info and engine availability
 diskx cache status | clear       Manage cached volume snapshots
 diskx search <pattern> [PATH]    Search files/dirs by substring or glob (*, ?)
 diskx cleanup [PATH]             Read-only cleanup candidates + optional --export-script FILE
-diskx report [PATH] -o FILE      Self-contained HTML report (--open to launch it)
+diskx report [PATH] -o FILE      Self-contained HTML report with interactive treemap (--open to launch)
 diskx prompt [--format json]     Print a ready-to-use prompt/guide for AI agents
-diskx mcp                        Run a stdio MCP server for AI agents (9 read-only tools)
+diskx mcp [--guide|--print-config] Run a stdio MCP server for AI agents (14 tools, session cache)
 diskx completions <shell>        Generate shell completions (bash, zsh, fish, powershell, elvish)
 ```
 
@@ -205,8 +215,9 @@ diskx completions <shell>        Generate shell completions (bash, zsh, fish, po
 | `--top, -n <N>` | all | Rows/groups to show (default 20) |
 | `--sort <logical\|allocated\|name\|modified>` | scan, largest, folders, search | Sort key (default `logical`) |
 | `--depth <N>` | folders, tree | Depth limit (`tree` default 3) |
-| `--json` | all except tree/explore/report | Print `diskx/v1` JSON to stdout |
-| `--yaml` | all except tree/explore/report | Print YAML to stdout |
+| `--json` | all except explore/report | Print `diskx/v1` JSON to stdout |
+| `--yaml` | all except explore/report | Print YAML to stdout |
+| `--compact` | all structured commands | Omit verbose/redundant fields from JSON/YAML to save tokens |
 | `--csv <FILE>` | scan-based commands | Export every entry as CSV (`-` for stdout) |
 | `--color <auto\|always\|never>` | all except explore | ANSI colour control (also honours `NO_COLOR`) |
 | `--no-progress` | all scan-based commands | Disable the stderr progress line |
@@ -253,7 +264,19 @@ diskx scan C:\Users\Me --yaml --top 5
 
 # AI agent prompt and MCP server
 diskx prompt
+diskx mcp --guide            # beginner setup guide & JSON snippet
+diskx mcp --print-config     # just the mcpServers JSON
 diskx mcp
+
+# Deep single-file inspection
+diskx Cargo.toml
+diskx file report.pdf --json --no-hash
+
+# Automatic storage diff & Git repo breakdown
+diskx diff                   # recent-activity fallback on first run, exact diff after
+diskx diff ./my-project --json --compact
+diskx git E:\Projects        # tracked vs gitignored vs .git across all repos
+diskx tree . --depth 2 --json --compact
 ```
 
 ---
@@ -290,7 +313,7 @@ path,name,type,logical_bytes,allocated_bytes,modified_utc,created_utc,attributes
 
 ### HTML report
 
-`diskx report [PATH] -o report.html [--open]` writes a self-contained, dark-themed HTML report (inline CSS/JS, no external requests): summary cards, largest directories/files with bars, extensions, insights and cleanup candidates, plus a live table filter box.
+`diskx report [PATH] -o report.html [--open]` writes a self-contained, dark-themed HTML report (inline CSS/JS, no external requests): summary cards, an **interactive proportional treemap** (hover for details, click any tile to filter tables, Clear button), status badges, largest directories/files with bars, extensions, insights and cleanup candidates, plus a live table filter box.
 
 ---
 
@@ -313,7 +336,7 @@ DiskX includes a **stdio Model Context Protocol server** (newline-delimited JSON
 }
 ```
 
-Exposed read-only tools (all accept `path`/`volume`, `top`, `sort`, `exclude`, `filter`, `extension`, `min_size`, `max_size`, `older_than`, `newer_than` as applicable, and return `diskx/v1` JSON text):
+Exposed tools (all accept `path`/`volume`, `top`, `sort`, `exclude`, `filter`, `extension`, `min_size`, `max_size`, `older_than`, `newer_than`, `refresh`, `compact` as applicable, and return `diskx/v1` JSON text). An **in-memory session cache** keeps the last scan keyed by `(target, is_volume, engine, excludes)` so follow-up calls are instant. Running `diskx mcp` directly in a terminal prints a beginner setup guide to **stderr** (stdout stays pure JSON-RPC):
 
 | Tool | What it returns |
 |---|---|
@@ -326,8 +349,13 @@ Exposed read-only tools (all accept `path`/`volume`, `top`, `sort`, `exclude`, `
 | `empty` | Empty files and directories |
 | `insights` | Large/old/cold files, temp/cache dirs, size & age distribution |
 | `cleanup` | Read-only cleanup candidates grouped by category |
+| `file` | Deep single-file inspection (ADS/xattrs, MFT internals, magic bytes, BLAKE3) |
+| `git` | Auto-detected Git repos: tracked, gitignored, untracked, and `.git` sizes |
+| `diff` | Automatic storage diff (recent-activity fallback + rolling baseline) |
+| `snapshot` | Save, list, or delete snapshots under DiskX's own cache directory |
+| `session` | Inspect or clear the in-memory MCP session scan cache |
 
-MCP clients should discover tools via `initialize` → `tools/list` → `tools/call`. No tool deletes or modifies files.
+MCP clients should discover tools via `initialize` → `tools/list` → `tools/call`. Every tool sets `destructiveHint: false` and all tools except `snapshot` set `readOnlyHint: true`. No tool deletes or modifies user files.
 
 ### Agent prompt (`diskx prompt`)
 
@@ -471,7 +499,6 @@ The suite covers:
 - Duplicate detection hashes candidate file contents at scan time; files that change during hashing can be skipped (reported as read errors).
 - The portable scanner on Windows cannot detect hard links or distinguish compressed/sparse files (Unix uses block counts and inode detection instead).
 - On Unix, `volume` reports `/` as the volume name and filesystem type is detected from common Linux/macOS filesystem magic values (falling back to `unix`).
-- `diskx tree` does not support `--json` (use `folders --json` or `--json`).
 
 ---
 
@@ -489,7 +516,10 @@ src/
 ├── output.rs        Human tables, JSON/YAML documents, CSV writer
 ├── report.rs        Self-contained HTML report generator
 ├── prompt.rs        Ready-to-use AI agent prompt/guide
-├── mcp.rs           Stdio MCP (Model Context Protocol) server
+├── mcp.rs           Stdio MCP server (14 tools, in-memory session cache, --guide)
+├── inspect.rs       Deep single-file forensics (ADS/xattrs, MFT, magic bytes, BLAKE3)
+├── snapshot.rs      Automatic `.dxsnap` snapshots, diff engine, recent-activity fallback
+├── git_info.rs      Git repository storage breakdown (tracked/ignored/untracked/.git)
 ├── cache.rs         Validated binary volume-snapshot cache
 ├── tui.rs           Ratatui explorer, treemap, largest/extensions views
 └── scan/

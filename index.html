@@ -1900,8 +1900,8 @@
                 </div>
                 <div class="stats">
                     <div>
-                        <b><span data-n="9">9</span></b
-                        ><span>read-only MCP tools for agents</span>
+                        <b><span data-n="14">14</span></b
+                        ><span>MCP tools with in-memory session cache</span>
                     </div>
                     <div>
                         <b>~<span data-n="19">19</span> ms</b
@@ -2137,17 +2137,19 @@
                     <h2>Agents ask. DiskX answers. Nothing changes.</h2>
                     <p class="lead">
                         <code>diskx mcp</code> is a stdio MCP server speaking
-                        newline-delimited JSON-RPC 2.0, with nine tools and no
-                        way to delete or modify anything. Works with Claude
-                        Desktop, Cursor, OpenCode, VS Code and other MCP
-                        clients.
+                        newline-delimited JSON-RPC 2.0, with 14 tools, an
+                        in-memory session cache, read-only annotations and no
+                        way to delete or modify user files. Run
+                        <code>diskx mcp --guide</code> for setup help. Works
+                        with Claude Desktop, Cursor, OpenCode, VS Code and other
+                        MCP clients.
                     </p>
                     <div class="ag">
                         <div class="term" id="wire">
                             <div class="th">
                                 diskx mcp — abbreviated transcript
                             </div>
-                            <pre><span class="wl"><span class="c1">→</span> {"jsonrpc":"2.0","id":1,"method":"initialize",…}</span><span class="wl"><span class="c2">←</span> {"jsonrpc":"2.0","id":1,"result":{…}}</span><span class="wl"><span class="c1">→</span> {"jsonrpc":"2.0","id":2,"method":"tools/list"}</span><span class="wl"><span class="c2">←</span> scan search largest folders extensions duplicates empty insights cleanup</span><span class="wl"><span class="c1">→</span> {"method":"tools/call","params":{"name":"cleanup",…}}</span><span class="wl"><span class="c2">←</span> diskx/v1 JSON text <span class="mu">(categories, sizes, reasons)</span></span></pre>
+                            <pre><span class="wl"><span class="c1">→</span> {"jsonrpc":"2.0","id":1,"method":"initialize",…}</span><span class="wl"><span class="c2">←</span> {"jsonrpc":"2.0","id":1,"result":{…}}</span><span class="wl"><span class="c1">→</span> {"jsonrpc":"2.0","id":2,"method":"tools/list"}</span><span class="wl"><span class="c2">←</span> scan search largest folders extensions duplicates empty insights cleanup file git diff snapshot session</span><span class="wl"><span class="c1">→</span> {"method":"tools/call","params":{"name":"git",…}}</span><span class="wl"><span class="c2">←</span> diskx/v1 JSON text <span class="mu">(session_cache hit · tracked vs ignored)</span></span></pre>
                         </div>
                         <div>
                             <h3>Add it to your client</h3>
@@ -2447,7 +2449,7 @@
                                 </tr>
                                 <tr>
                                     <td>Built-in MCP server</td>
-                                    <td class="dx">Yes, 9 read-only tools</td>
+                                    <td class="dx">Yes, 14 tools (cached)</td>
                                     <td>—</td>
                                     <td>—</td>
                                     <td>—</td>
@@ -2570,9 +2572,11 @@
                             <summary>What is MCP?</summary>
                             <p>
                                 Model Context Protocol lets AI clients call
-                                tools. <code>diskx mcp</code> exposes nine
-                                read-only analysis tools so assistants can
-                                inspect your storage.
+                                tools. <code>diskx mcp</code> exposes 14 tools
+                                with an in-memory session cache so assistants
+                                can inspect your storage, single files, Git
+                                repos and diffs without deleting user files. Run
+                                <code>diskx mcp --guide</code> for setup.
                             </p>
                         </details>
                         <details>
@@ -2594,8 +2598,6 @@
                                 and can't detect hard links. The cache stores
                                 NTFS MFT snapshots only. Mounted folder volumes
                                 fall back to portable.
-                                <code>diskx tree</code> has no
-                                <code>--json</code>.
                             </p>
                         </details>
                     </div>
@@ -2839,6 +2841,11 @@
                 ["empty", "files and directories"],
                 ["insights", "large, old, cold, temp, distributions"],
                 ["cleanup", "candidates by category"],
+                ["file", "single-file forensics, ADS/xattrs, MFT, BLAKE3"],
+                ["git", "tracked, gitignored, untracked & .git sizes"],
+                ["diff", "auto snapshots + recent-activity fallback"],
+                ["snapshot", "save, list, or delete .dxsnap snapshots"],
+                ["session", "inspect or clear in-memory MCP cache"],
             ];
             $("#tl").innerHTML = T.map(
                 (t) => `<div><code>${t[0]}</code><span>${t[1]}</span></div>`,
@@ -2987,17 +2994,51 @@
                     ),
                 },
                 {
+                    n: "file",
+                    h: out(
+                        "diskx Cargo.toml",
+                        `<span class="c1">Content</span>  Plain text [text]  ·  UTF-8 · CRLF
+<span class="c1">Sizes</span>    1,013 B logical · 1,013 B allocated
+<span class="c1">NTFS</span>     File ID 760538 · Attributes A (0x20)
+<span class="mu">also: diskx file report.pdf --json --no-hash · ADS, xattrs, magic bytes, BLAKE3</span>`,
+                        "diskx Cargo.toml\ndiskx file report.pdf --json --no-hash",
+                    ),
+                },
+                {
+                    n: "git",
+                    h: out(
+                        "diskx git .",
+                        `<span class="c1">tracked</span>    1.03 MB  <span class="mu">63 files</span>
+<span class="yl">ignored</span>    4.40 GB  <span class="c2">████████████████</span>  target (4.40 GB)
+<span class="c1">untracked</span>  19.5 KB  <span class="mu">· .git 980.3 KB</span>`,
+                        "diskx git .\ndiskx git E:\\Projects --json --compact",
+                    ),
+                },
+                {
+                    n: "diff",
+                    h: out(
+                        "diskx diff",
+                        `<span class="c1">Net</span>  <span class="yl">+1.42 GB</span>  <span class="mu">(auto-saved rolling baseline)</span>
+<span class="c1">Top culprits</span>
+  <span class="yl">+980 MB</span>  [grew]   target\\debug
+  <span class="yl">+440 MB</span>  [added]  logs\\spike.log`,
+                        "diskx diff\ndiskx diff ./my-project --json --compact",
+                    ),
+                },
+                {
                     n: "report",
                     h: out(
                         "diskx report C:\\Users\\Me -o report.html --open",
-                        `<span class="c2">wrote</span> report.html <span class="mu">(self-contained, no external requests)</span>`,
+                        `<span class="c2">wrote</span> report.html <span class="mu">(interactive treemap, self-contained)</span>`,
                     ),
                 },
                 {
                     n: "mcp",
                     h: out(
-                        "diskx mcp",
-                        `<span class="mu">stdio · JSON-RPC 2.0 · waiting for initialize…</span>`,
+                        "diskx mcp --guide",
+                        `<span class="c1">DiskX MCP Server</span> · 14 tools · in-memory session cache
+<span class="mu">Waiting for JSON-RPC messages on stdin… (Ctrl+C to exit)</span>`,
+                        "diskx mcp\ndiskx mcp --guide\ndiskx mcp --print-config",
                     ),
                 },
                 {
@@ -3296,7 +3337,7 @@
                     [
                         "Agents cannot safely look at your disk",
                         "Handing an agent a shell and a delete-capable tool to find big files is a lot of trust.",
-                        "diskx mcp is a stdio MCP server with nine read-only tools. diskx prompt prints a ready-to-paste guide, and AGENTS.md covers coding agents.",
+                        "diskx mcp is a stdio MCP server with 14 tools, an in-memory session cache, and a beginner setup guide (`diskx mcp --guide`). diskx prompt prints a ready-to-paste guide, and AGENTS.md covers coding agents.",
                         "diskx mcp",
                     ],
                     [

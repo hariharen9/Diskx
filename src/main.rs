@@ -434,12 +434,48 @@ fn cmd_report(c: ReportCmd) -> Result<(), String> {
     Ok(())
 }
 
-fn cmd_prompt(c: PromptCmd) -> Result<(), String> {
-    match c.format {
-        PromptFormat::Markdown => {
-            print!("{}", prompt::AI_PROMPT);
-            Ok(())
+fn copy_to_clipboard(text: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let candidates: &[(&str, &[&str])] = if cfg!(windows) {
+        &[("clip", &[])]
+    } else if cfg!(target_os = "macos") {
+        &[("pbcopy", &[])]
+    } else {
+        &[
+            ("wl-copy", &[]),
+            ("xclip", &["-selection", "clipboard"]),
+            ("xsel", &["--clipboard", "--input"]),
+        ]
+    };
+
+    for (prog, args) in candidates {
+        if let Ok(mut child) = Command::new(prog)
+            .args(*args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            if let Some(mut stdin) = child.stdin.take() {
+                if stdin.write_all(text.as_bytes()).is_ok() {
+                    drop(stdin);
+                    if let Ok(status) = child.wait() {
+                        if status.success() {
+                            return Ok(());
+                        }
+                    }
+                }
+            }
         }
+    }
+    Err("could not copy to clipboard: no clipboard utility found (Windows: clip, macOS: pbcopy, Linux: wl-copy/xclip/xsel)".into())
+}
+
+fn cmd_prompt(c: PromptCmd) -> Result<(), String> {
+    let text = match c.format {
+        PromptFormat::Markdown => prompt::AI_PROMPT.to_string(),
         PromptFormat::Json => {
             let v = json!({
                 "schema": output::SCHEMA,
@@ -449,9 +485,19 @@ fn cmd_prompt(c: PromptCmd) -> Result<(), String> {
                 "prompt": prompt::AI_PROMPT,
                 "mcp": {"command": "diskx", "args": ["mcp"]},
             });
-            print_json(&v)
+            serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
         }
+    };
+    if c.copy {
+        copy_to_clipboard(&text)?;
+        eprintln!("  Prompt copied to clipboard ({} bytes).", text.len());
     }
+    if matches!(c.format, PromptFormat::Markdown) {
+        print!("{}", text);
+    } else {
+        println!("{}", text);
+    }
+    Ok(())
 }
 
 fn cmd_completions(c: CompletionsCmd) -> Result<(), String> {

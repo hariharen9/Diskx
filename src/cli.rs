@@ -445,6 +445,9 @@ pub struct PromptCmd {
     /// Output format: markdown or json
     #[arg(long, value_enum, default_value_t = PromptFormat::Markdown)]
     pub format: PromptFormat,
+    /// Copy the prompt to the system clipboard instead of only printing it
+    #[arg(long)]
+    pub copy: bool,
 }
 
 #[derive(Args, Debug)]
