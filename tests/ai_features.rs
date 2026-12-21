@@ -493,10 +493,12 @@ fn mcp_session_cache_compact_and_guide() {
         .collect();
     assert_eq!(responses.len(), 6);
 
-    // Every tool has readOnlyHint annotation.
+    // Every tool is non-destructive; only `snapshot` writes to DiskX's own cache dir.
     for tool in responses[0]["result"]["tools"].as_array().unwrap() {
-        assert_eq!(tool["annotations"]["readOnlyHint"], true);
         assert_eq!(tool["annotations"]["destructiveHint"], false);
+        if tool["name"] != "snapshot" {
+            assert_eq!(tool["annotations"]["readOnlyHint"], true);
+        }
     }
 
     let parse_payload = |idx: usize| -> Value {

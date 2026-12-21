@@ -2,7 +2,9 @@ use clap::{CommandFactory, Parser};
 use diskx::cli::*;
 use diskx::format::{human_size, now_unix, Palette};
 use diskx::model::*;
-use diskx::{analysis, cache, format, inspect, mcp, output, prompt, report, scan, tui, util};
+use diskx::{
+    analysis, cache, format, inspect, mcp, output, prompt, report, scan, snapshot, tui, util,
+};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -38,6 +40,8 @@ fn run(cli: Cli) -> Result<(), String> {
         Cmd::Info(c) => cmd_info(c),
         Cmd::File(c) => cmd_file(c),
         Cmd::Cache(c) => cmd_cache(c),
+        Cmd::Snapshot(c) => cmd_snapshot(c),
+        Cmd::Diff(c) => cmd_diff(c),
         Cmd::Search(c) => cmd_search(c),
         Cmd::Cleanup(c) => cmd_cleanup(c),
         Cmd::Report(c) => cmd_report(c),
@@ -474,6 +478,163 @@ fn cmd_file(c: FileCmd) -> Result<(), String> {
     }
     inspect::print_file_report(&report, &pal);
     Ok(())
+}
+
+fn cmd_snapshot(c: SnapshotCmd) -> Result<(), String> {
+    match c.cmd {
+        SnapshotSub::Save {
+            scan,
+            out,
+            name,
+            output,
+            max_files,
+        } => {
+            let res = do_scan(&scan)?;
+            let snap = snapshot::Snapshot::from_scan(&res, name.as_deref(), max_files);
+            let saved_path = match output {
+                Some(p) => snap.save_to_path(&p).map_err(|e| e.to_string())?,
+                None => snap.save_named().map_err(|e| e.to_string())?,
+            };
+            if out.json || out.yaml {
+                let v = json!({
+                    "schema": output::SCHEMA,
+                    "command": "snapshot_save",
+                    "name": snap.name,
+                    "path": saved_path.to_string_lossy(),
+                    "target": snap.target,
+                    "created_unix": snap.created_unix,
+                    "totals": {
+                        "logical_bytes": snap.logical_bytes,
+                        "allocated_bytes": snap.allocated_bytes,
+                        "unique_allocated_bytes": snap.unique_allocated_bytes,
+                        "files": snap.files,
+                        "directories": snap.directories,
+                        "tracked_dirs": snap.dirs.len(),
+                        "tracked_files": snap.tracked_files.len(),
+                    }
+                });
+                emit_structured(&v, &out)
+            } else {
+                println!(
+                    "  Snapshot saved: {}  ({} · {} dirs · {} tracked files)",
+                    snap.name,
+                    saved_path.display(),
+                    format::human_count(snap.dirs.len() as u64),
+                    format::human_count(snap.tracked_files.len() as u64)
+                );
+                Ok(())
+            }
+        }
+        SnapshotSub::List { out } => {
+            let pal = Palette::new(out.color.into());
+            let list = snapshot::list_snapshots();
+            if out.json || out.yaml {
+                let v = snapshot::snapshots_list_json(&list);
+                emit_structured(&v, &out)
+            } else {
+                snapshot::print_snapshots_list(&list, &pal);
+                Ok(())
+            }
+        }
+        SnapshotSub::Delete { name } => {
+            let p = snapshot::delete_snapshot(&name).map_err(|e| e.to_string())?;
+            println!("  Deleted snapshot: {}", p.display());
+            Ok(())
+        }
+    }
+}
+
+fn cmd_diff(c: DiffCmd) -> Result<(), String> {
+    let pal = Palette::new(c.out.color.into());
+    // Allow `diskx diff <directory>` as a shorthand for automatic diff on that directory.
+    let (explicit_before, target_override) = match &c.before {
+        Some(spec) if Path::new(spec).is_dir() && c.after.is_none() => (None, Some(spec.clone())),
+        other => (other.clone(), None),
+    };
+
+    let auto_target = if let Some(ref v) = c.volume {
+        Some((scan::volume_path(v).map_err(|e| e.to_string())?, true))
+    } else if let Some(ref t) = target_override {
+        Some((scan::normalize_path(Path::new(t)), false))
+    } else if explicit_before.is_none() {
+        Some((scan::normalize_path(Path::new(".")), false))
+    } else {
+        None
+    };
+
+    let before = match explicit_before {
+        Some(spec) => Some(snapshot::load_snapshot(&spec).map_err(|e| e.to_string())?),
+        None => {
+            let (tpath, _) = auto_target.as_ref().expect("auto_target present");
+            let tstr = scan::display_path(tpath);
+            snapshot::latest_snapshot_for(&tstr)
+        }
+    };
+
+    // Zero-snapshot fallback: show recent mtime activity and save today's baseline automatically.
+    let Some(before) = before else {
+        let (target, is_vol) = auto_target.expect("auto_target present");
+        let opts = scan::ScanOptions {
+            engine: c.engine,
+            cache: false,
+            no_cache: true,
+            refresh: false,
+            show_progress: !c.no_progress,
+            excludes: Vec::new(),
+        };
+        let res = scan::scan_path(&target, is_vol, &opts).map_err(|e| e.to_string())?;
+        let saved = if !c.no_save {
+            snapshot::save_auto_snapshot(&res, 1000)
+                .ok()
+                .map(|p| p.to_string_lossy().to_string())
+        } else {
+            None
+        };
+        let rep = snapshot::recent_activity(&res, c.since.max(1), c.top.max(1), saved);
+        if c.out.json || c.out.yaml {
+            let v = snapshot::recent_json(&rep);
+            return emit_structured(&v, &c.out);
+        }
+        snapshot::print_recent(&rep, &pal);
+        return Ok(());
+    };
+
+    let after = match &c.after {
+        Some(spec) => snapshot::load_snapshot(spec).map_err(|e| e.to_string())?,
+        None => {
+            let (target, is_vol) = if let Some((tp, iv)) = auto_target {
+                (tp, iv)
+            } else {
+                (
+                    scan::normalize_path(Path::new(&before.target)),
+                    before.is_volume,
+                )
+            };
+            let opts = scan::ScanOptions {
+                engine: c.engine,
+                cache: false,
+                no_cache: true,
+                refresh: false,
+                show_progress: !c.no_progress,
+                excludes: before.excludes.clone(),
+            };
+            let res = scan::scan_path(&target, is_vol, &opts).map_err(|e| e.to_string())?;
+            let snap = snapshot::Snapshot::from_scan(&res, Some("live"), 1000);
+            if !c.no_save {
+                let _ = snapshot::save_auto_snapshot(&res, 1000);
+            }
+            snap
+        }
+    };
+
+    let rep = snapshot::diff_snapshots(&before, &after, c.top.max(1), c.min_delta);
+    if c.out.json || c.out.yaml {
+        let v = snapshot::diff_json(&rep);
+        emit_structured(&v, &c.out)
+    } else {
+        snapshot::print_diff(&rep, &pal);
+        Ok(())
+    }
 }
 
 fn cmd_cache(c: CacheCmd) -> Result<(), String> {

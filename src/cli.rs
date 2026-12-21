@@ -44,6 +44,10 @@ pub enum Cmd {
     File(FileCmd),
     /// Manage the metadata cache
     Cache(CacheCmd),
+    /// Save, list, or delete lightweight storage snapshots for diffing over time
+    Snapshot(SnapshotCmd),
+    /// Compare two snapshots (or a snapshot vs live scan) to see what grew or shrank
+    Diff(DiffCmd),
     /// Search files and directories by name/path pattern
     Search(SearchCmd),
     /// Find cleanup candidates (read-only report; never deletes)
@@ -290,6 +294,73 @@ pub struct FileCmd {
 }
 
 #[derive(Args, Debug)]
+pub struct SnapshotCmd {
+    #[command(subcommand)]
+    pub cmd: SnapshotSub,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum SnapshotSub {
+    /// Save a snapshot of the current directory or volume
+    Save {
+        #[command(flatten)]
+        scan: Box<ScanArgs>,
+        #[command(flatten)]
+        out: OutputArgs,
+        /// Snapshot name (defaults to timestamped name)
+        #[arg(long, value_name = "NAME")]
+        name: Option<String>,
+        /// Write snapshot directly to this file path instead of the default snapshot directory
+        #[arg(long, short = 'o', value_name = "FILE")]
+        output: Option<PathBuf>,
+        /// Maximum number of largest files to track for file-level diffs
+        #[arg(long, default_value_t = 1000)]
+        max_files: usize,
+    },
+    /// List saved snapshots
+    List {
+        #[command(flatten)]
+        out: OutputArgs,
+    },
+    /// Delete a saved snapshot by name or file path
+    Delete {
+        /// Snapshot name or file path
+        name: String,
+    },
+}
+
+#[derive(Args, Debug)]
+pub struct DiffCmd {
+    /// Earlier snapshot (name/file), or a directory path to diff automatically. Omit for cwd.
+    pub before: Option<String>,
+    /// Later snapshot (name or file path). Omit to compare against a live scan.
+    pub after: Option<String>,
+    /// Volume to compare against when `after` is omitted (e.g. C: or /)
+    #[arg(long, value_name = "VOLUME")]
+    pub volume: Option<String>,
+    /// Scanner engine for live scans
+    #[arg(long, value_enum, default_value_t = EngineArg::Auto)]
+    pub engine: EngineArg,
+    /// Lookback window for first-run recent-activity fallback when no prior snapshot exists (e.g. 7d, 30d)
+    #[arg(long, value_parser = parse_age_arg, default_value = "7d")]
+    pub since: u64,
+    /// Ignore changes smaller than this size (e.g. 1MB)
+    #[arg(long, value_parser = parse_size_arg, default_value = "1024")]
+    pub min_delta: u64,
+    /// Maximum items to show per section
+    #[arg(long, short = 'n', default_value_t = 20)]
+    pub top: usize,
+    /// Do not automatically save the live scan as the new rolling baseline snapshot
+    #[arg(long)]
+    pub no_save: bool,
+    /// Do not print progress information
+    #[arg(long)]
+    pub no_progress: bool,
+    #[command(flatten)]
+    pub out: OutputArgs,
+}
+
+#[derive(Args, Debug)]
 pub struct CacheCmd {
     #[command(subcommand)]
     pub cmd: CacheSub,
@@ -445,6 +516,8 @@ pub fn preprocess_args(args: Vec<String>) -> Vec<String> {
         "file",
         "inspect",
         "cache",
+        "snapshot",
+        "diff",
         "search",
         "cleanup",
         "report",

@@ -197,10 +197,7 @@ pub fn print_guide(to_stderr: bool) {
         pal.gray("VS Code:     ")
     ));
 
-    out.push_str(&format!(
-        "  {}\n",
-        pal.bold("Available read-only tools (11)")
-    ));
+    out.push_str(&format!("  {}\n", pal.bold("Available tools (13)")));
     let tools = [
         (
             "scan",
@@ -226,6 +223,14 @@ pub fn print_guide(to_stderr: bool) {
         (
             "file",
             "Deep single-file inspection (ADS/xattrs, MFT, magic bytes, BLAKE3)",
+        ),
+        (
+            "snapshot",
+            "Save, list, or delete snapshots for change tracking",
+        ),
+        (
+            "diff",
+            "Compare snapshots or snapshot vs live scan ('what ate my disk?')",
         ),
         ("session", "Inspect or clear the in-memory MCP scan cache"),
     ];
@@ -552,6 +557,48 @@ fn tool_definitions() -> Vec<Value> {
             "annotations": read_only_annotations("Inspect Single File")
         }),
         json!({
+            "name": "snapshot",
+            "description": "Save, list, or delete lightweight storage snapshots under DiskX's cache directory for tracking disk growth over time.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["save", "list", "delete"], "description": "Action to perform (default list)"},
+                    "name": {"type": "string", "description": "Snapshot name (for save/delete)"},
+                    "path": {"type": "string", "description": "Directory to snapshot (for save)"},
+                    "volume": {"type": "string", "description": "Whole volume to snapshot (for save)"},
+                    "engine": {"type": "string", "enum": ["auto", "ntfs", "portable"], "description": "Scanner engine (default auto)"},
+                    "exclude": {"type": "string", "description": "Comma-separated name globs to prune"},
+                    "refresh": {"type": "boolean", "description": "Bypass session cache when saving"},
+                    "compact": {"type": "boolean", "description": "Omit verbose fields"}
+                }
+            },
+            "annotations": {
+                "title": "Manage Storage Snapshots",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            }
+        }),
+        json!({
+            "name": "diff",
+            "description": "Compare two saved snapshots, or a saved snapshot against the live/cached scan, to answer 'what ate my disk?'. Returns non-overlapping top growth culprits.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "before": {"type": "string", "description": "Earlier snapshot name or file path (omit to use latest snapshot for target)"},
+                    "after": {"type": "string", "description": "Later snapshot name or file path (omit to compare against live/cached scan)"},
+                    "path": {"type": "string", "description": "Target directory when locating latest snapshot or scanning live"},
+                    "volume": {"type": "string", "description": "Target volume when locating latest snapshot or scanning live"},
+                    "min_delta": {"type": ["string", "integer"], "description": "Ignore changes smaller than this size (default 1024 bytes)"},
+                    "top": {"type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum rows per section (default 20)"},
+                    "refresh": {"type": "boolean", "description": "Force fresh live scan"},
+                    "compact": {"type": "boolean", "description": "Omit verbose fields"}
+                }
+            },
+            "annotations": read_only_annotations("Diff Storage Snapshots")
+        }),
+        json!({
             "name": "session",
             "description": "Inspect or clear the in-memory MCP session scan cache.",
             "inputSchema": {
@@ -572,6 +619,112 @@ fn call_tool(name: &str, args: &Value, session: &mut SessionCache) -> Result<Val
     let compact = arg_bool(args, "compact");
 
     let mut payload = match name {
+        "snapshot" => {
+            let action = arg_str(args, "action").unwrap_or_else(|| "list".into());
+            match action.to_lowercase().as_str() {
+                "save" => {
+                    let (target, is_volume, engine) = resolve_target_and_engine(args)?;
+                    let excludes = arg_str_list(args, "exclude");
+                    let refresh = arg_bool(args, "refresh");
+                    let (res, hit, age_secs, cached_count) =
+                        session.get_or_scan(&target, is_volume, engine, excludes, refresh)?;
+                    let name = arg_str(args, "name");
+                    let snap = crate::snapshot::Snapshot::from_scan(res, name.as_deref(), 1000);
+                    let path = snap.save_named().map_err(|e| e.to_string())?;
+                    let mut v = json!({
+                        "schema": crate::output::SCHEMA,
+                        "command": "snapshot_save",
+                        "name": snap.name,
+                        "path": path.to_string_lossy(),
+                        "target": snap.target,
+                        "created_unix": snap.created_unix,
+                        "logical_bytes": snap.logical_bytes,
+                        "files": snap.files,
+                        "directories": snap.directories,
+                    });
+                    attach_session_meta(&mut v, hit, age_secs, cached_count);
+                    v
+                }
+                "delete" => {
+                    let name = arg_str(args, "name")
+                        .ok_or_else(|| "missing required argument 'name'".to_string())?;
+                    let p = crate::snapshot::delete_snapshot(&name).map_err(|e| e.to_string())?;
+                    json!({
+                        "schema": crate::output::SCHEMA,
+                        "command": "snapshot_delete",
+                        "deleted": p.to_string_lossy(),
+                    })
+                }
+                _ => {
+                    let list = crate::snapshot::list_snapshots();
+                    crate::snapshot::snapshots_list_json(&list)
+                }
+            }
+        }
+        "diff" => {
+            let before = match arg_str(args, "before") {
+                Some(spec) => {
+                    Some(crate::snapshot::load_snapshot(&spec).map_err(|e| e.to_string())?)
+                }
+                None => {
+                    let (target, _, _) = resolve_target_and_engine(args)?;
+                    let t = scan::display_path(&target);
+                    crate::snapshot::latest_snapshot_for(&t)
+                }
+            };
+            let top = arg_usize(args, "top", 20).clamp(1, 500);
+            let min_delta = arg_size(args, "min_delta")?.unwrap_or(1024);
+            let Some(before) = before else {
+                // Zero-snapshot fallback: return recent activity and auto-save a baseline.
+                let (target, is_volume, engine) = resolve_target_and_engine(args)?;
+                let excludes = arg_str_list(args, "exclude");
+                let refresh = arg_bool(args, "refresh");
+                let since_days = arg_age(args, "since")?.unwrap_or(7).max(1);
+                let (res, _, _, _) =
+                    session.get_or_scan(&target, is_volume, engine, excludes, refresh)?;
+                let saved = crate::snapshot::save_auto_snapshot(res, 1000)
+                    .ok()
+                    .map(|p| p.to_string_lossy().to_string());
+                let rep = crate::snapshot::recent_activity(res, since_days, top, saved);
+                return Ok(json!({
+                    "content": [{"type": "text", "text": to_text(&if compact {
+                        let mut v = crate::snapshot::recent_json(&rep);
+                        crate::output::compact_json(&mut v);
+                        v
+                    } else {
+                        crate::snapshot::recent_json(&rep)
+                    })?}],
+                    "isError": false
+                }));
+            };
+            let after = match arg_str(args, "after") {
+                Some(spec) => crate::snapshot::load_snapshot(&spec).map_err(|e| e.to_string())?,
+                None => {
+                    let (target, is_volume, engine) =
+                        if arg_str(args, "path").is_some() || arg_str(args, "volume").is_some() {
+                            resolve_target_and_engine(args)?
+                        } else {
+                            (
+                                scan::normalize_path(Path::new(&before.target)),
+                                before.is_volume,
+                                EngineArg::Auto,
+                            )
+                        };
+                    let refresh = arg_bool(args, "refresh");
+                    let (res, _, _, _) = session.get_or_scan(
+                        &target,
+                        is_volume,
+                        engine,
+                        before.excludes.clone(),
+                        refresh,
+                    )?;
+                    let _ = crate::snapshot::save_auto_snapshot(res, 1000);
+                    crate::snapshot::Snapshot::from_scan(res, Some("live"), 1000)
+                }
+            };
+            let rep = crate::snapshot::diff_snapshots(&before, &after, top, min_delta);
+            crate::snapshot::diff_json(&rep)
+        }
         "session" => {
             let action = arg_str(args, "action").unwrap_or_else(|| "status".into());
             match action.to_lowercase().as_str() {

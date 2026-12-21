@@ -10,5 +10,6 @@ pub mod output;
 pub mod prompt;
 pub mod report;
 pub mod scan;
+pub mod snapshot;
 pub mod tui;
 pub mod util;
