@@ -8,11 +8,11 @@
 [![MCP](https://img.shields.io/badge/MCP-stdio%20server-8A2BE2.svg)](#ai--agents)
 [![Website](https://img.shields.io/badge/website-diskx.netlify.app-38bdf8.svg)](https://diskx.netlify.app/)
 
-**The disk analyzer for the AI era — high-performance filesystem intelligence CLI, Windows-first, also runs on macOS and Linux.**
+**The disk analyzer for the AI era. High-performance filesystem intelligence CLI, Windows-first, also runs on macOS and Linux.**
 
 **Website & landing page:** [diskx.netlify.app](https://diskx.netlify.app/)
 
-DiskX tells you what is consuming storage — fast — and makes that knowledge usable by both humans and AI agents. On Windows NTFS volumes it reads the Master File Table (`$MFT`) directly (the technique behind WizTree) instead of walking directories, reconstructs the full directory hierarchy, and reports logical vs. allocated sizes. When raw volume access is unavailable (not elevated, non-NTFS) — and on **macOS and Linux** — it uses a fast parallel portable scanner and tells you exactly which engine was used. The portable engine on Unix reads allocated sizes from filesystem block counts (sparse-aware), detects hard links via device+inode, and never follows symlinks.
+DiskX tells you what is consuming storage fast, and makes that knowledge usable by both humans and AI agents. On Windows NTFS volumes it reads the Master File Table (`$MFT`) directly (the technique behind WizTree) instead of walking directories, reconstructs the full directory hierarchy, and reports logical vs. allocated sizes. When raw volume access is unavailable (not elevated, non-NTFS), or on **macOS and Linux**, it uses a fast parallel portable scanner and tells you exactly which engine was used. The portable engine on Unix reads allocated sizes from filesystem block counts (sparse-aware), detects hard links via device+inode, and never follows symlinks.
 
 ```powershell
 diskx                                  # storage summary
@@ -32,23 +32,23 @@ diskx explore                          # interactive TUI with treemap
 
 ## Highlights
 
-- **NTFS MFT engine** — opens `\\.\C:` with `CreateFileW`, queries `FSCTL_GET_NTFS_VOLUME_DATA`, reads the raw `$MFT` stream through its data runs, applies update-sequence fixups, parses `FILE` records in parallel with Rayon, decodes `$DATA` runs, and builds the hierarchy from parent file references.
+- **NTFS MFT engine**: opens `\\.\C:` with `CreateFileW`, queries `FSCTL_GET_NTFS_VOLUME_DATA`, reads the raw `$MFT` stream through its data runs, applies update-sequence fixups, parses `FILE` records in parallel with Rayon, decodes `$DATA` runs, and builds the hierarchy from parent file references.
   - Logical and allocated sizes are kept separate.
   - Handles hard links (multiple `$FILE_NAME` attributes), extension records via `$ATTRIBUTE_LIST`, resident data, sparse files, compressed files (`CompressedSize`), and alternate data streams (allocated clusters counted toward physical usage).
   - DOS 8.3 short names are filtered in favour of long names; deleted/invalid records are skipped safely; fixup mismatches are reported.
   - Streams the MFT in 8 MB batches; parsing is parallelised per record.
-- **Portable engine (Windows, macOS, Linux)** — parallel recursive scan with `std::fs`/`read_dir`, no elevation needed, works on any filesystem. Reparse points / symlinks are recorded but never followed. On Windows allocated sizes are cluster-rounded estimates (clearly marked); on Unix they come from filesystem block counts (`st_blocks`, sparse-aware) and hard links are detected via device+inode.
-- **Optional validated cache** — `--cache` stores a volume snapshot in `%LOCALAPPDATA%\DiskX\cache` on Windows (`$XDG_CACHE_HOME/diskx` or `~/.cache/diskx` on Unix). A cache hit is only accepted when the volume serial, MFT valid data length, USN journal ID and next USN all match the live volume, so stale data is never returned silently. `--refresh` forces a new scan and rewrites the cache; `diskx cache status|clear` manages snapshots. Caching applies to NTFS MFT snapshots (Windows).
-- **Rich analysis** — largest files, ranked directories, extension breakdown, staged duplicate detection (size → 64 KB prefix hash → full BLAKE3), empty files/directories (including nested empty directories), storage insights (large, old and cold files, temp/cache/build dirs, size and age distributions), directory tree.
-- **Search & targeting** — `diskx search <pattern>` (substring or glob over names and paths), plus `--exclude`, `--filter`, `--extension`, `--min-size`, `--max-size`, `--older-than`, `--newer-than` across commands.
-- **Cleanup intelligence (read-only)** — `diskx cleanup` groups cleanup candidates (temp/cache/build dirs, large/old logs, old installers, crash dumps, large old files) with reasons and sizes. Nothing is ever deleted; an opt-in `--export-script` writes a reviewable script that moves chosen items to the Recycle Bin / trash.
-- **Deep single-file inspection** (`diskx <file>` / `diskx file` / `diskx inspect`) — exact on-disk allocated/compressed size (`GetCompressedFileSizeW` on Windows, `st_blocks` on Unix), hard-link paths, NTFS alternate data streams (incl. `:Zone.Identifier` preview) / Unix `xattrs`, elevated NTFS `$MFT` record internals (resident vs extents/fragmentation), cloud placeholder/sparse/compressed flags, magic-byte content sniffing (incl. GGUF/Safetensors/VHDX), extension mismatch warnings, text encoding/line endings, and BLAKE3 hash.
-- **Automatic time & change intelligence** (`diskx diff` / `diskx snapshot`) — run `diskx diff` with zero setup: first run shows recent-activity (mtime) forensics and auto-saves a rolling baseline; later runs diff against the latest snapshot, pinpoint non-overlapping growing **culprits**, and rotate the newest 10 auto-snapshots per target. Manual `snapshot save|list|delete` is also available.
-- **Git repository storage breakdown** (`diskx git`) — auto-detects Git repositories (single repo or multi-repo workspace) from the in-memory index and classifies `tracked`, `ignored`, `untracked`, and `.git` sizes with top ignored directories and zero extra `stat()` calls.
-- **Scriptable output** — stable `diskx/v1` JSON and YAML for every command (including **`diskx tree --json/--yaml`**), token-efficient **`--compact`** mode, self-contained **HTML reports** with an interactive proportional treemap (`diskx report`), full entry-level CSV export (`--csv FILE` or `-` for stdout), shell completions.
-- **AI & agent ready** — built-in **MCP stdio server** (`diskx mcp`) with 14 tools, an **in-memory session cache** (`scan` once, query many), read-only `annotations`, `compact: true` / `refresh: true`, and `--guide` / `--print-config`; `diskx prompt` prints a ready-to-use agent guide; `AGENTS.md` documents usage for coding agents.
-- **Interactive TUI** (`diskx explore`) — directory explorer with sorting, live search, extension filter, metadata popup, open in file manager, rescan, largest-files view, extension view and a proportional terminal **treemap**.
-- **Read-only by design** — DiskX never deletes or modifies files.
+- **Portable engine (Windows, macOS, Linux)**: parallel recursive scan with `std::fs`/`read_dir`, no elevation needed, works on any filesystem. Reparse points / symlinks are recorded but never followed. On Windows allocated sizes are cluster-rounded estimates (clearly marked); on Unix they come from filesystem block counts (`st_blocks`, sparse-aware) and hard links are detected via device+inode.
+- **Optional validated cache**: `--cache` stores a volume snapshot in `%LOCALAPPDATA%\DiskX\cache` on Windows (`$XDG_CACHE_HOME/diskx` or `~/.cache/diskx` on Unix). A cache hit is only accepted when the volume serial, MFT valid data length, USN journal ID and next USN all match the live volume, so stale data is never returned silently. `--refresh` forces a new scan and rewrites the cache; `diskx cache status|clear` manages snapshots. Caching applies to NTFS MFT snapshots (Windows).
+- **Rich analysis**: largest files, ranked directories, extension breakdown, staged duplicate detection (size → 64 KB prefix hash → full BLAKE3), empty files/directories (including nested empty directories), storage insights (large, old and cold files, temp/cache/build dirs, size and age distributions), directory tree.
+- **Search & targeting**: `diskx search <pattern>` (substring or glob over names and paths), plus `--exclude`, `--filter`, `--extension`, `--min-size`, `--max-size`, `--older-than`, `--newer-than` across commands.
+- **Cleanup intelligence (read-only)**: `diskx cleanup` groups cleanup candidates (temp/cache/build dirs, large/old logs, old installers, crash dumps, large old files) with reasons and sizes. Nothing is ever deleted; an opt-in `--export-script` writes a reviewable script that moves chosen items to the Recycle Bin / trash.
+- **Deep single-file inspection** (`diskx <file>` / `diskx file` / `diskx inspect`): exact on-disk allocated/compressed size (`GetCompressedFileSizeW` on Windows, `st_blocks` on Unix), hard-link paths, NTFS alternate data streams (incl. `:Zone.Identifier` preview) / Unix `xattrs`, elevated NTFS `$MFT` record internals (resident vs extents/fragmentation), cloud placeholder/sparse/compressed flags, magic-byte content sniffing (incl. GGUF/Safetensors/VHDX), extension mismatch warnings, text encoding/line endings, and BLAKE3 hash.
+- **Automatic time & change intelligence** (`diskx diff` / `diskx snapshot`): run `diskx diff` with zero setup: first run shows recent-activity (mtime) forensics and auto-saves a rolling baseline; later runs diff against the latest snapshot, pinpoint non-overlapping growing **culprits**, and rotate the newest 10 auto-snapshots per target. Manual `snapshot save|list|delete` is also available.
+- **Git repository storage breakdown** (`diskx git`): auto-detects Git repositories (single repo or multi-repo workspace) from the in-memory index and classifies `tracked`, `ignored`, `untracked`, and `.git` sizes with top ignored directories and zero extra `stat()` calls.
+- **Scriptable output**: stable `diskx/v1` JSON and YAML for every command (including **`diskx tree --json/--yaml`**), token-efficient **`--compact`** mode, self-contained **HTML reports** with an interactive proportional treemap (`diskx report`), full entry-level CSV export (`--csv FILE` or `-` for stdout), shell completions.
+- **AI & agent ready**: built-in **MCP stdio server** (`diskx mcp`) with 14 tools, an **in-memory session cache** (`scan` once, query many), read-only `annotations`, `compact: true` / `refresh: true`, and `--guide` / `--print-config`; `diskx prompt` prints a ready-to-use agent guide; `AGENTS.md` documents usage for coding agents.
+- **Interactive TUI** (`diskx explore`): directory explorer with sorting, live search, extension filter, metadata popup, open in file manager, rescan, largest-files view, extension view and a proportional terminal **treemap**.
+- **Read-only by design**: DiskX never deletes or modifies files.
 
 ---
 
@@ -87,7 +87,7 @@ The installer:
 ### One-line install (macOS / Linux)
 
 ```sh
-# curl | sh — detects OS/arch, downloads the matching release binary to ~/.local/bin/diskx
+# curl | sh: detects OS/arch, downloads the matching release binary to ~/.local/bin/diskx
 curl -fsSL https://raw.githubusercontent.com/hariharen9/Diskx/main/install.sh | sh
 
 # Pin a version, choose a directory, or pass options after `sh -s --`
@@ -125,7 +125,7 @@ Windows local checkout: `.\install.ps1` copies `target\release\diskx.exe` to `%U
 
 After installing, `diskx` works from any directory in any new terminal. Uninstall with `.\install.ps1 -Uninstall`, `install.sh --uninstall`, `scoop uninstall diskx`, or `cargo uninstall diskx`.
 
-DiskX ships as a single native executable per platform, so `pip install`, `uv tool install` and `npm install -g` do not apply directly — those install Python/Node packages. Only use them if someone publishes a wrapper package that downloads these binaries; the native installers above are the right fit.
+DiskX ships as a single native executable per platform, so `pip install`, `uv tool install` and `npm install -g` do not apply directly (those install Python/Node packages). Only use them if someone publishes a wrapper package that downloads these binaries; the native installers above are the right fit.
 
 ---
 
@@ -303,7 +303,7 @@ path,name,type,logical_bytes,allocated_bytes,modified_utc,created_utc,attributes
 
 ## AI & agents
 
-DiskX is built to be used by AI assistants and coding agents as well as humans — safely, read-only, and with structured output.
+DiskX is built to be used by AI assistants and coding agents as well as humans, safely, read-only, and with structured output.
 
 ### MCP server (`diskx mcp`)
 
@@ -397,7 +397,7 @@ diskx cleanup C:\Users\Me --export-script cleanup.ps1   # Windows: moves listed 
 diskx cleanup /home/me --export-script cleanup.sh       # Unix: uses trash-cli / gio trash / Finder
 ```
 
-The script lists the selected candidate paths and uses the OS recycle/trash mechanism. **Review it before running** — DiskX never executes it for you.
+The script lists the selected candidate paths and uses the OS recycle/trash mechanism. **Review it before running**: DiskX never executes it for you.
 
 ---
 
@@ -425,16 +425,16 @@ The treemap uses proportional slice-and-dice blocks coloured by directory/extens
 
 ## Accounting rules
 
-- **Logical size** — content length of the file's unnamed main data stream.
-- **Allocated size** — storage attributed by the filesystem:
+- **Logical size**: content length of the file's unnamed main data stream.
+- **Allocated size**: storage attributed by the filesystem:
   - NTFS: from non-resident `$DATA` attributes. Compressed files use `CompressedSize` (the real on-disk footprint); sparse files use the allocated cluster count; resident files (data inside the MFT record) allocate 0 clusters; non-resident alternate data streams add to physical allocation.
   - Portable on Windows: `ceil(logical / cluster) * cluster`, marked `allocated_estimated: true`.
-  - Portable on Unix (macOS/Linux): `st_blocks * 512` from `lstat` — actual allocated blocks, so sparse files are accurate and `allocated_estimated` is `false`.
-- **Hard links** — each directory entry is listed and contributes its logical size to the directory that contains it. Physical allocation is reported once: the summary shows both **unique** allocated bytes and **apparent** allocated bytes; JSON exposes `unique_allocated_bytes`, `unique_files` and `hard_links`. On Unix the portable engine detects hard links by `(device, inode)`; on Windows the portable engine cannot detect them (the NTFS MFT engine can).
-- **Reparse points / junctions / symlinks** — never traversed recursively. The entry itself is counted; its target is not.
-- **Directories** — own logical/allocated size is 0; totals are the sum of descendants.
-- **Directory counts** — exclude the analysed root itself.
-- **Duplicates** — zero-byte files are ignored; secondary hard-link names are skipped (and counted as `hardlinks_skipped`).
+  - Portable on Unix (macOS/Linux): `st_blocks * 512` from `lstat`: actual allocated blocks, so sparse files are accurate and `allocated_estimated` is `false`.
+- **Hard links**: each directory entry is listed and contributes its logical size to the directory that contains it. Physical allocation is reported once: the summary shows both **unique** allocated bytes and **apparent** allocated bytes; JSON exposes `unique_allocated_bytes`, `unique_files` and `hard_links`. On Unix the portable engine detects hard links by `(device, inode)`; on Windows the portable engine cannot detect them (the NTFS MFT engine can).
+- **Reparse points / junctions / symlinks**: never traversed recursively. The entry itself is counted; its target is not.
+- **Directories**: own logical/allocated size is 0; totals are the sum of descendants.
+- **Directory counts**: exclude the analysed root itself.
+- **Duplicates**: zero-byte files are ignored; secondary hard-link names are skipped (and counted as `hardlinks_skipped`).
 
 ---
 
@@ -448,7 +448,7 @@ Measured in this repository's environment (release build, warm filesystem cache,
 | Portable scan of `C:\Program Files` (112,926 files, 10,470 dirs) | **~1.0 s** (~113k files/s) |
 | Offline parse of a real 13.4 MB `$MFT` sample (13,088 records → 11,833 entries, 978 dirs) | **~19 ms** (~680k records/s) including hierarchy build and aggregation |
 
-The MFT engine reads the raw volume in 8 MB chunks and parses records in parallel; the portable engine parallelises directory traversal with Rayon. Actual scan time depends heavily on storage device, cache state and volume size — always benchmark on your own hardware.
+The MFT engine reads the raw volume in 8 MB chunks and parses records in parallel; the portable engine parallelises directory traversal with Rayon. Actual scan time depends heavily on storage device, cache state and volume size, so always benchmark on your own hardware.
 
 ---
 
@@ -460,7 +460,7 @@ cargo test
 
 The suite covers:
 
-- Real `$MFT` sample parsing (`tests/data/ntfs1-gen2.MFT`, from the `omerbenamram/mft` project, Apache-2.0) — hierarchy, compressed sizes, resident files.
+- Real `$MFT` sample parsing (`tests/data/ntfs1-gen2.MFT`, from the `omerbenamram/mft` project, Apache-2.0): hierarchy, compressed sizes, resident files.
 - Optional large real `$MFT` sample (set `DISKX_BIG_MFT` to a `$MFT` image path).
 - Synthetic MFT records: hard links, DOS-name filtering, deleted records, `$ATTRIBUTE_LIST` extension records, compressed/sparse/resident data, alternate data streams, fixups, data-run decoding with negative offsets and sparse runs.
 - Cache save/load roundtrip, stamp validation and corruption rejection.
@@ -539,9 +539,9 @@ DiskX is open source under the [MIT License](LICENSE). You are free to use, modi
 Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, coding guidelines and PR checks.
 
 - [Code of Conduct](CODE_OF_CONDUCT.md) (Contributor Covenant 2.1)
-- [Security Policy](SECURITY.md) — report vulnerabilities privately via GitHub Security Advisories
-- [Changelog](CHANGELOG.md) — release history (Keep a Changelog / SemVer)
-- [Issue templates](https://github.com/hariharen9/Diskx/issues/new/choose) — bug reports and feature requests
+- [Security Policy](SECURITY.md): report vulnerabilities privately via GitHub Security Advisories
+- [Changelog](CHANGELOG.md): release history (Keep a Changelog / SemVer)
+- [Issue templates](https://github.com/hariharen9/Diskx/issues/new/choose): bug reports and feature requests
 
 ## Credits
 
