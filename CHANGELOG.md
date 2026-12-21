@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Marketing landing page (`index.html`) published with GitHub Pages at <https://hariharen9.github.io/Diskx/>: dark/light theme, interactive logical-vs-allocated demo, MCP transcript, command/install tabs, comparison tables and FAQ. Includes full Open Graph/Twitter metadata using `assets/thumb.png`, canonical URL, skip link, `<main>` landmark, keyboard-accessible tabs and mobile fixes.
+
 ## [0.4.0] - 2026-12-20
 
 ### Added — the AI-era release

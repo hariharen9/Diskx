@@ -6,8 +6,11 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#engines-and-elevation)
 [![Rust](https://img.shields.io/badge/rust-2021-orange.svg)](Cargo.toml)
 [![MCP](https://img.shields.io/badge/MCP-stdio%20server-8A2BE2.svg)](#ai--agents)
+[![Website](https://img.shields.io/badge/website-hariharen9.github.io%2FDiskx-38bdf8.svg)](https://hariharen9.github.io/Diskx/)
 
 **The disk analyzer for the AI era — high-performance filesystem intelligence CLI, Windows-first, also runs on macOS and Linux.**
+
+**Website & landing page:** [hariharen9.github.io/Diskx](https://hariharen9.github.io/Diskx/)
 
 DiskX tells you what is consuming storage — fast — and makes that knowledge usable by both humans and AI agents. On Windows NTFS volumes it reads the Master File Table (`$MFT`) directly (the technique behind WizTree) instead of walking directories, reconstructs the full directory hierarchy, and reports logical vs. allocated sizes. When raw volume access is unavailable (not elevated, non-NTFS) — and on **macOS and Linux** — it uses a fast parallel portable scanner and tells you exactly which engine was used. The portable engine on Unix reads allocated sizes from filesystem block counts (sparse-aware), detects hard links via device+inode, and never follows symlinks.
 

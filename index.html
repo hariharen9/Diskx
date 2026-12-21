@@ -8,7 +8,11 @@
             name="description"
             content="DiskX is the CLI-first disk analyzer for the AI era: a fast, read-only CLI with a built-in MCP server, structured JSON/YAML/CSV and an agent prompt, so humans and AI agents can see what fills a disk. Free, open source, MIT."
         />
+        <meta name="theme-color" content="#f2f5f9" />
+        <link rel="canonical" href="https://hariharen9.github.io/Diskx/" />
         <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="DiskX" />
+        <meta property="og:url" content="https://hariharen9.github.io/Diskx/" />
         <meta
             property="og:title"
             content="DiskX — The disk analyzer for the AI era"
@@ -19,7 +23,14 @@
         />
         <meta
             property="og:image"
-            content="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='630'%3E%3Crect width='1200' height='630' fill='%23f2f5f9'/%3E%3Crect x='760' width='440' height='630' fill='%2338bdf8'/%3E%3Ctext x='60' y='250' font-family='Helvetica,Arial,sans-serif' font-size='116' font-weight='700' letter-spacing='-6' fill='%230b0f17'%3EYour disk,%3C/text%3E%3Ctext x='60' y='380' font-family='Helvetica,Arial,sans-serif' font-size='116' font-weight='700' letter-spacing='-6' fill='%230b0f17'%3Efor agents.%3C/text%3E%3Ctext x='64' y='500' font-family='monospace' font-size='34' fill='%230b0f17'%3EDiskX — the disk analyzer for the AI era%3C/text%3E%3C/svg%3E"
+            content="https://raw.githubusercontent.com/hariharen9/Diskx/main/assets/thumb.png"
+        />
+        <meta property="og:image:type" content="image/png" />
+        <meta property="og:image:width" content="1585" />
+        <meta property="og:image:height" content="928" />
+        <meta
+            property="og:image:alt"
+            content="DiskX — the disk analyzer for the AI era"
         />
         <meta name="twitter:card" content="summary_large_image" />
         <meta
@@ -30,6 +41,14 @@
             name="twitter:description"
             content="Your disk, legible to AI agents. Read-only, open source."
         />
+        <meta
+            name="twitter:image"
+            content="https://raw.githubusercontent.com/hariharen9/Diskx/main/assets/thumb.png"
+        />
+        <meta
+            name="twitter:image:alt"
+            content="DiskX — the disk analyzer for the AI era"
+        />
         <link
             rel="icon"
             href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230b0f17'/%3E%3Crect x='4' y='4' width='14' height='24' fill='%2338bdf8'/%3E%3Crect x='20' y='4' width='8' height='11' fill='%2334d399'/%3E%3C/svg%3E"
@@ -39,13 +58,16 @@
                 var d = document.documentElement,
                     t = "light";
                 try {
-                    t = localStorage.getItem("dx-theme") || "light";
+                    t =
+                        localStorage.getItem("dx-theme") ||
+                        (matchMedia("(prefers-color-scheme: dark)").matches
+                            ? "dark"
+                            : "light");
                 } catch (e) {}
                 d.dataset.theme = t;
                 d.classList.add("js");
             })();
         </script>
-        <meta name="theme-color" content="#f2f5f9" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link
@@ -83,6 +105,20 @@
             :focus-visible {
                 outline: 3px solid var(--c2);
                 outline-offset: 3px;
+            }
+            .skip {
+                position: absolute;
+                left: -9999px;
+                top: 0;
+                z-index: 100;
+                background: var(--c1);
+                color: #04121a;
+                padding: 10px 16px;
+                font: 600 13px var(--mono);
+            }
+            .skip:focus {
+                left: 12px;
+                top: 12px;
             }
             .lt {
                 --bg: var(--paper);
@@ -311,7 +347,7 @@
             #dr.o {
                 display: flex;
             }
-            @media (max-width: 860px) {
+            @media (max-width: 980px) {
                 .nl,
                 .nr {
                     display: none;
@@ -1004,11 +1040,16 @@
                     #ffffff0d 0 calc(100% / 12)
                 );
             }
-            html[data-theme="dark"] p code,
-            html[data-theme="dark"] li code,
-            html[data-theme="dark"] .lead code,
-            html[data-theme="dark"] td code,
-            html[data-theme="dark"] .note code {
+            html[data-theme="dark"] .lt p code,
+            html[data-theme="dark"] .lt li code,
+            html[data-theme="dark"] .lt .lead code,
+            html[data-theme="dark"] .lt td code,
+            html[data-theme="dark"] .lt .note code,
+            html[data-theme="dark"] .dk p code,
+            html[data-theme="dark"] .dk li code,
+            html[data-theme="dark"] .dk .lead code,
+            html[data-theme="dark"] .dk td code,
+            html[data-theme="dark"] .dk .note code {
                 background: #ffffff1c;
             }
             html[data-theme="dark"] .term,
@@ -1072,7 +1113,7 @@
             html[data-theme="dark"] #tg .mn {
                 display: none;
             }
-            @media (max-width: 860px) {
+            @media (max-width: 980px) {
                 #tg {
                     margin-left: auto;
                 }
@@ -1482,12 +1523,21 @@
                 max-width: 26ch;
             }
             @media (max-width: 940px) {
+                .g12 {
+                    display: block;
+                }
                 .hh h1,
                 .mini {
-                    grid-column: 1/-1;
+                    grid-column: auto;
+                }
+                .mini {
+                    margin-top: 26px;
                 }
                 .stats {
                     grid-template-columns: 1fr 1fr;
+                }
+                .stats > div {
+                    min-width: 0;
                 }
                 .stats > div:nth-child(2) {
                     border-right: 0;
@@ -1713,6 +1763,7 @@
         </style>
     </head>
     <body>
+        <a class="skip" href="#main">Skip to content</a>
         <nav class="lt">
             <div class="w">
                 <a class="logo" href="#top" aria-label="DiskX home"
@@ -1778,9 +1829,12 @@
                 <a href="#features">Features</a><a href="#ai">AI &amp; MCP</a
                 ><a href="#commands">Commands</a><a href="#compare">Compare</a
                 ><a href="#install">Install</a
+                ><a href="https://github.com/hariharen9/Diskx/blob/main/README.md"
+                    >Docs</a
                 ><a href="https://github.com/hariharen9/Diskx">GitHub</a>
             </div>
         </nav>
+        <main id="main">
 
         <header class="hero lt" id="top">
             <div class="w">
@@ -1827,7 +1881,8 @@
                         <div class="tr">
                             Open source · MIT · Windows-first · macOS &amp;
                             Linux<br />5 platform binaries · SHA-256 verified
-                            installs · crates.io · Scoop · MCP
+                            installs · crates.io · Scoop · WinGet (pending) ·
+                            MCP
                         </div>
                         <div class="pill">
                             <span
@@ -2201,13 +2256,21 @@
                                 uses trash-cli, gio trash or Finder.
                             </p>
                             <div class="cb" style="margin-top: 14px">
-                                <pre>
-diskx cleanup C:\Users\Me --export-script cleanup.ps1
-diskx cleanup /home/me --export-script cleanup.sh</pre
-                                >
+                                <pre>diskx cleanup C:\Users\Me --export-script cleanup.ps1</pre>
                                 <button
                                     class="cp"
+                                    aria-label="Copy Windows cleanup command"
                                     data-c="diskx cleanup C:\Users\Me --export-script cleanup.ps1"
+                                >
+                                    Copy
+                                </button>
+                            </div>
+                            <div class="cb" style="margin-top: 10px">
+                                <pre>diskx cleanup /home/me --export-script cleanup.sh</pre>
+                                <button
+                                    class="cp"
+                                    aria-label="Copy Unix cleanup command"
+                                    data-c="diskx cleanup /home/me --export-script cleanup.sh"
                                 >
                                     Copy
                                 </button>
@@ -2228,7 +2291,8 @@ diskx cleanup /home/me --export-script cleanup.sh</pre
                     <p class="note">
                         Installers verify SHA-256 against the release
                         <code>SHA256SUMS</code>, install to
-                        <code>~/.local/bin</code> and smoke-test
+                        <code>%USERPROFILE%\.local\bin</code> on Windows and
+                        <code>~/.local/bin</code> on macOS/Linux, and smoke-test
                         <code>diskx --version</code>. Binaries also on
                         <a href="https://github.com/hariharen9/Diskx/releases"
                             >GitHub Releases</a
@@ -2300,11 +2364,12 @@ diskx cleanup /home/me --export-script cleanup.sh</pre
                                 it.
                             </p>
                             <p>
-                                <b>Different</b>WizTree is a Windows desktop GUI
-                                (macOS has a separate WizTreeMac) that can
-                                delete and rename files. DiskX is CLI-first,
-                                never writes, and adds an MCP server, JSON/YAML
-                                output and Linux support.
+                                <b>Different</b>WizTree is a desktop GUI
+                                (Windows, plus WizTreeMac and WizTreeNix) that
+                                can delete and rename files. DiskX is
+                                CLI-first, never writes, and adds a terminal
+                                TUI, an MCP server, JSON/YAML/HTML output and
+                                read-only cleanup guidance.
                             </p>
                             <p>
                                 <b>Pick WizTree when</b>you want a
@@ -2413,7 +2478,10 @@ diskx cleanup /home/me --export-script cleanup.sh</pre
                                 <tr>
                                     <td>Platforms</td>
                                     <td class="dx">Windows, macOS, Linux</td>
-                                    <td>Windows, plus WizTreeMac</td>
+                                    <td>
+                                        Windows, macOS (WizTreeMac), Linux
+                                        (WizTreeNix)
+                                    </td>
                                     <td>See project docs</td>
                                     <td>Unix-like</td>
                                 </tr>
@@ -2570,6 +2638,7 @@ diskx cleanup /home/me --export-script cleanup.sh</pre
                 </div>
             </div>
         </section>
+        </main>
 
         <footer class="cy">
             <div class="w">
@@ -2613,7 +2682,11 @@ diskx cleanup /home/me --export-script cleanup.sh</pre
             const RM = matchMedia("(prefers-reduced-motion:reduce)").matches,
                 esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
             const cb = (t) =>
-                `<div class="cb"><pre>${esc(t)}</pre><button class="cp" data-c="${esc(t).replace(/"/g, "&quot;")}">Copy</button></div>`;
+                `<div class="cb"><pre>${esc(t)}</pre><button class="cp" aria-label="Copy to clipboard" data-c="${esc(t).replace(/"/g, "&quot;")}">Copy</button></div>`;
+            $$(".cp").forEach((b) => {
+                if (!b.getAttribute("aria-label"))
+                    b.setAttribute("aria-label", "Copy to clipboard");
+            });
             document.addEventListener("click", async (e) => {
                 const b = e.target.closest(".cp");
                 if (!b) return;
@@ -2635,13 +2708,28 @@ diskx cleanup /home/me --export-script cleanup.sh</pre
                     b.textContent = "Copy";
                 }, 1600);
             });
+            const closeMenu = () => {
+                $("#dr").classList.remove("o");
+                $("#mb").setAttribute("aria-expanded", "false");
+            };
             $("#mb").onclick = () => {
                 const o = $("#dr").classList.toggle("o");
                 $("#mb").setAttribute("aria-expanded", o);
             };
-            $$("#dr a").forEach(
-                (a) => (a.onclick = () => $("#dr").classList.remove("o")),
-            );
+            $$("#dr a").forEach((a) => (a.onclick = closeMenu));
+            document.addEventListener("keydown", (e) => {
+                if (e.key === "Escape" && $("#dr").classList.contains("o")) {
+                    closeMenu();
+                    $("#mb").focus();
+                }
+            });
+            document.addEventListener("click", (e) => {
+                if (
+                    $("#dr").classList.contains("o") &&
+                    !e.target.closest("nav")
+                )
+                    closeMenu();
+            });
             let cur = 0,
                 auto = !RM,
                 tm;
@@ -2709,7 +2797,7 @@ diskx cleanup /home/me --export-script cleanup.sh</pre
                     100,
                     33,
                     "Each name lists its logical size, but physical allocation is reported once: unique vs apparent allocated bytes.",
-                    "2 GB × 3",
+                    "6 GB apparent (3 × 2 GB)",
                     "2 GB unique",
                 ],
                 [
@@ -2845,9 +2933,22 @@ diskx cleanup /home/me --export-script cleanup.sh</pre
                 bs.forEach((x, i) => {
                     x.onclick = () => go(i);
                     x.onkeydown = (e) => {
-                        if (e.key == "ArrowRight") go((i + 1) % bs.length);
-                        if (e.key == "ArrowLeft")
+                        if (e.key == "ArrowRight") {
+                            e.preventDefault();
+                            go((i + 1) % bs.length);
+                        }
+                        if (e.key == "ArrowLeft") {
+                            e.preventDefault();
                             go((i + bs.length - 1) % bs.length);
+                        }
+                        if (e.key == "Home") {
+                            e.preventDefault();
+                            go(0);
+                        }
+                        if (e.key == "End") {
+                            e.preventDefault();
+                            go(bs.length - 1);
+                        }
                     };
                 });
             }
@@ -2922,6 +3023,12 @@ diskx cleanup /home/me --export-script cleanup.sh</pre
                     h: cb(
                         "scoop bucket add diskx https://github.com/hariharen9/Diskx\nscoop install diskx",
                     ),
+                },
+                {
+                    n: "WinGet",
+                    h:
+                        cb("winget install hariharen9.Diskx") +
+                        "<p>Manifest submitted to winget-pkgs — pending review.</p>",
                 },
                 {
                     n: "macOS / Linux",
