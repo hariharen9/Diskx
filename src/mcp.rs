@@ -1,20 +1,279 @@
-//! Minimal stdio MCP (Model Context Protocol) server exposing DiskX analyses as tools.
+//! Stdio MCP (Model Context Protocol) server exposing DiskX analyses as read-only tools.
 //!
-//! Transport: newline-delimited JSON-RPC 2.0 on stdin/stdout. Only read-only tools are exposed.
+//! Transport: newline-delimited JSON-RPC 2.0 on stdin/stdout.
+//!
+//! Features:
+//! - In-memory session cache keyed by `(target, is_volume, engine, excludes)` so follow-up
+//!   tool calls (`search`, `largest`, `folders`, `extensions`, `duplicates`, `empty`,
+//!   `insights`, `cleanup`) reuse the already-scanned index in milliseconds.
+//! - `refresh: true` to force a fresh scan; `session` tool to inspect or clear the cache.
+//! - `compact: true` to trim verbose fields and save LLM context tokens.
+//! - Read-only MCP tool `annotations` on every tool.
+//! - Friendly setup guide on stderr when launched directly in an interactive terminal
+//!   (never touches stdout when running as an MCP server).
 
 use crate::analysis::{self, SearchType, SortKey};
+use crate::format::{self, Palette};
 use crate::model::ScanResult;
 use crate::scan::{self, EngineArg, ScanOptions};
 use crate::util::{normalize_extensions, parse_age_days, FileFilter};
 use serde_json::{json, Map, Value};
-use std::io::{self, BufRead, Write};
+use std::collections::HashMap;
+use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::Path;
+use std::time::Instant;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct CacheKey {
+    target: String,
+    is_volume: bool,
+    engine: u8,
+    excludes: Vec<String>,
+}
+
+struct CachedScan {
+    res: ScanResult,
+    cached_at: Instant,
+}
+
+#[derive(Default)]
+struct SessionCache {
+    entries: HashMap<CacheKey, CachedScan>,
+}
+
+impl SessionCache {
+    fn get_or_scan(
+        &mut self,
+        target: &Path,
+        is_volume: bool,
+        engine: EngineArg,
+        excludes: Vec<String>,
+        refresh: bool,
+    ) -> Result<(&ScanResult, bool, u64, usize), String> {
+        let mut sorted_excludes = excludes;
+        sorted_excludes.sort();
+        sorted_excludes.dedup();
+        let engine_id = match engine {
+            EngineArg::Auto => 0,
+            EngineArg::Ntfs => 1,
+            EngineArg::Portable => 2,
+        };
+        let key = CacheKey {
+            target: scan::display_path(target),
+            is_volume,
+            engine: engine_id,
+            excludes: sorted_excludes.clone(),
+        };
+        let hit = !refresh && self.entries.contains_key(&key);
+        if !hit {
+            let opts = ScanOptions {
+                engine,
+                cache: false,
+                no_cache: true,
+                refresh: false,
+                show_progress: false,
+                excludes: sorted_excludes,
+            };
+            let res = scan::scan_path(target, is_volume, &opts).map_err(|e| e.to_string())?;
+            self.entries.insert(
+                key.clone(),
+                CachedScan {
+                    res,
+                    cached_at: Instant::now(),
+                },
+            );
+        }
+        let cached_count = self.entries.len();
+        let entry = self.entries.get(&key).expect("present in cache");
+        let age = if hit {
+            entry.cached_at.elapsed().as_secs()
+        } else {
+            0
+        };
+        Ok((&entry.res, hit, age, cached_count))
+    }
+
+    fn status_json(&self) -> Value {
+        let items: Vec<Value> = self
+            .entries
+            .iter()
+            .map(|(k, v)| {
+                json!({
+                    "target": k.target,
+                    "is_volume": k.is_volume,
+                    "engine": v.res.meta.source.json_name(),
+                    "excludes": k.excludes,
+                    "files": v.res.file_count(),
+                    "directories": v.res.dir_count(),
+                    "logical_bytes": v.res.total_logical(),
+                    "age_seconds": v.cached_at.elapsed().as_secs(),
+                })
+            })
+            .collect();
+        json!({
+            "schema": crate::output::SCHEMA,
+            "command": "session",
+            "cached_scans": items.len(),
+            "scans": items,
+        })
+    }
+
+    fn clear(&mut self) -> usize {
+        let n = self.entries.len();
+        self.entries.clear();
+        n
+    }
+}
+
+/// Ready-to-paste MCP client configuration snippet.
+pub fn config_snippet_json() -> Value {
+    json!({
+        "mcpServers": {
+            "diskx": {
+                "command": "diskx",
+                "args": ["mcp"]
+            }
+        }
+    })
+}
+
+/// Print a friendly, beginner-oriented guide explaining what MCP is and how to connect DiskX.
+pub fn print_guide(to_stderr: bool) {
+    let pal = if to_stderr {
+        Palette::new(if io::stderr().is_terminal() {
+            format::ColorMode::Always
+        } else {
+            format::ColorMode::Never
+        })
+    } else {
+        Palette::new(format::ColorMode::Auto)
+    };
+    let w = format::term_width().saturating_sub(4).clamp(56, 92);
+    let line = "─".repeat(w);
+    let cfg = serde_json::to_string_pretty(&config_snippet_json()).unwrap_or_default();
+
+    let mut out = String::new();
+    out.push('\n');
+    out.push_str(&format!(
+        "  {}\n",
+        pal.header(&format!(
+            "DiskX MCP Server  ·  v{}  ·  Model Context Protocol (read-only)",
+            env!("CARGO_PKG_VERSION")
+        ))
+    ));
+    out.push_str(&format!("  {}\n\n", pal.gray(&line)));
+    out.push_str(&format!("  {}\n", pal.bold("What is this?")));
+    out.push_str(
+        "  MCP lets AI apps (Claude Desktop, Cursor, VS Code, Windsurf, etc.) talk directly\n",
+    );
+    out.push_str(
+        "  to DiskX over stdin/stdout using JSON-RPC 2.0. This server is strictly read-only:\n",
+    );
+    out.push_str("  it never deletes, moves, or modifies your files.\n\n");
+
+    out.push_str(&format!("  {}\n", pal.bold("How to connect an AI client")));
+    out.push_str(
+        "  Add this to your client's MCP configuration file (do not run `diskx mcp` manually):\n\n",
+    );
+    for l in cfg.lines() {
+        out.push_str(&format!("    {}\n", pal.cyan(l)));
+    }
+    out.push('\n');
+    out.push_str(&format!("  {}\n", pal.gray("Common config locations:")));
+    out.push_str(&format!(
+        "    {}  %APPDATA%\\Claude\\claude_desktop_config.json\n",
+        pal.gray("Claude (Win):")
+    ));
+    out.push_str(&format!(
+        "    {}  ~/Library/Application Support/Claude/claude_desktop_config.json\n",
+        pal.gray("Claude (Mac):")
+    ));
+    out.push_str(&format!(
+        "    {}  .cursor/mcp.json  or  ~/.cursor/mcp.json\n",
+        pal.gray("Cursor:      ")
+    ));
+    out.push_str(&format!(
+        "    {}  .vscode/mcp.json  (Settings → MCP)\n\n",
+        pal.gray("VS Code:     ")
+    ));
+
+    out.push_str(&format!(
+        "  {}\n",
+        pal.bold("Available read-only tools (11)")
+    ));
+    let tools = [
+        (
+            "scan",
+            "Summary totals, largest dirs/files, extensions (cached in memory)",
+        ),
+        (
+            "search",
+            "Instant substring or glob search over the cached index",
+        ),
+        ("largest", "Top files by logical or allocated size"),
+        ("folders", "Ranked directories by descendant size"),
+        ("extensions", "Storage breakdown by file extension"),
+        ("duplicates", "Staged BLAKE3 duplicate detection"),
+        ("empty", "Empty files and empty directories"),
+        (
+            "insights",
+            "Large/old/cold files, temp dirs, size & age distributions",
+        ),
+        (
+            "cleanup",
+            "Categorized cleanup candidates (read-only advice)",
+        ),
+        (
+            "file",
+            "Deep single-file inspection (ADS/xattrs, MFT, magic bytes, BLAKE3)",
+        ),
+        ("session", "Inspect or clear the in-memory MCP scan cache"),
+    ];
+    for (name, desc) in tools {
+        out.push_str(&format!(
+            "    {}  {}\n",
+            pal.green(&format::pad(name, 12, false)),
+            desc
+        ));
+    }
+    out.push('\n');
+    out.push_str(&format!("  {}\n", pal.bold("Tip")));
+    out.push_str(
+        "  • Scan once, query many: follow-up tools reuse the in-memory index instantly.\n",
+    );
+    out.push_str("  • Pass `refresh: true` to rescan, or `compact: true` to save AI tokens.\n");
+    out.push_str("  • Run `diskx mcp --print-config` for just the JSON snippet.\n");
+    out.push_str("  • Run `diskx mcp --guide` to view this help without starting the server.\n\n");
+
+    if to_stderr {
+        out.push_str(&format!(
+            "  {} {}\n\n",
+            pal.yellow("Waiting for JSON-RPC messages on stdin..."),
+            pal.gray("(Ctrl+C to exit)")
+        ));
+        let mut err = io::stderr();
+        let _ = err.write_all(out.as_bytes());
+        let _ = err.flush();
+    } else {
+        let mut stdout = io::stdout();
+        let _ = stdout.write_all(out.as_bytes());
+        let _ = stdout.flush();
+    }
+}
 
 fn arg_str(args: &Value, key: &str) -> Option<String> {
     match args.get(key) {
         Some(Value::String(s)) if !s.trim().is_empty() => Some(s.clone()),
         Some(Value::Number(n)) => Some(n.to_string()),
         _ => None,
+    }
+}
+
+fn arg_bool(args: &Value, key: &str) -> bool {
+    match args.get(key) {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => matches!(s.trim().to_lowercase().as_str(), "true" | "1" | "yes"),
+        _ => false,
     }
 }
 
@@ -85,14 +344,20 @@ fn parse_sort(args: &Value) -> SortKey {
     }
 }
 
-struct Prepared {
-    res: ScanResult,
-    filter: FileFilter,
-    top: usize,
+fn parse_filter(args: &Value) -> Result<FileFilter, String> {
+    Ok(FileFilter {
+        name_glob: arg_str(args, "filter"),
+        extensions: normalize_extensions(&arg_str_list(args, "extension")),
+        min_size: arg_size(args, "min_size")?,
+        max_size: arg_size(args, "max_size")?,
+        older_than_days: arg_age(args, "older_than")?,
+        newer_than_days: arg_age(args, "newer_than")?,
+    })
 }
 
-fn prepare(args: &Value) -> Result<Prepared, String> {
-    let excludes = arg_str_list(args, "exclude");
+fn resolve_target_and_engine(
+    args: &Value,
+) -> Result<(std::path::PathBuf, bool, EngineArg), String> {
     let engine = match arg_str(args, "engine")
         .unwrap_or_else(|| "auto".into())
         .to_lowercase()
@@ -102,14 +367,6 @@ fn prepare(args: &Value) -> Result<Prepared, String> {
         "portable" => EngineArg::Portable,
         _ => EngineArg::Auto,
     };
-    let opts = ScanOptions {
-        engine,
-        cache: false,
-        no_cache: true,
-        refresh: false,
-        show_progress: false,
-        excludes,
-    };
     let (target, is_volume) = if let Some(v) = arg_str(args, "volume") {
         let p = scan::volume_path(&v).map_err(|e| e.to_string())?;
         (p, true)
@@ -117,17 +374,69 @@ fn prepare(args: &Value) -> Result<Prepared, String> {
         let p = arg_str(args, "path").unwrap_or_else(|| ".".into());
         (scan::normalize_path(Path::new(&p)), false)
     };
-    let res = scan::scan_path(&target, is_volume, &opts).map_err(|e| e.to_string())?;
-    let filter = FileFilter {
-        name_glob: arg_str(args, "filter"),
-        extensions: normalize_extensions(&arg_str_list(args, "extension")),
-        min_size: arg_size(args, "min_size")?,
-        max_size: arg_size(args, "max_size")?,
-        older_than_days: arg_age(args, "older_than")?,
-        newer_than_days: arg_age(args, "newer_than")?,
-    };
-    let top = arg_usize(args, "top", 20).clamp(1, 500);
-    Ok(Prepared { res, filter, top })
+    Ok((target, is_volume, engine))
+}
+
+/// Remove verbose/redundant fields when `compact: true` to save LLM context tokens.
+fn compact_value(v: &mut Value) {
+    match v {
+        Value::Object(map) => {
+            map.remove("absolute_path");
+            map.remove("magic_hex");
+            if let Some(Value::Object(m)) = map.get_mut("meta") {
+                m.remove("engine_label");
+                if let Some(Value::Object(cache)) = m.get("cache") {
+                    if cache.get("used").and_then(|x| x.as_bool()) == Some(false) {
+                        m.remove("cache");
+                    }
+                }
+                if m.get("excludes")
+                    .and_then(|x| x.as_array())
+                    .is_some_and(|a| a.is_empty())
+                {
+                    m.remove("excludes");
+                }
+                if m.get("warnings")
+                    .and_then(|x| x.as_array())
+                    .is_some_and(|a| a.is_empty())
+                {
+                    m.remove("warnings");
+                }
+            }
+            for val in map.values_mut() {
+                compact_value(val);
+            }
+        }
+        Value::Array(arr) => {
+            for val in arr.iter_mut() {
+                compact_value(val);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn attach_session_meta(v: &mut Value, hit: bool, age_secs: u64, cached_scans: usize) {
+    if let Some(obj) = v.as_object_mut() {
+        obj.insert(
+            "session_cache".into(),
+            json!({
+                "hit": hit,
+                "age_seconds": age_secs,
+                "cached_scans": cached_scans,
+            }),
+        );
+    }
+}
+
+fn read_only_annotations(title: &str) -> Value {
+    json!({
+        "title": title,
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+    })
 }
 
 fn base_props() -> Map<String, Value> {
@@ -180,6 +489,14 @@ fn base_props() -> Map<String, Value> {
         "newer_than".into(),
         json!({"type": ["string", "integer"], "description": "Modified within this age, e.g. 7d"}),
     );
+    m.insert(
+        "refresh".into(),
+        json!({"type": "boolean", "description": "Bypass the in-memory session cache and rescan from disk (default false)"}),
+    );
+    m.insert(
+        "compact".into(),
+        json!({"type": "boolean", "description": "Omit verbose/redundant fields to save context tokens (default false)"}),
+    );
     m
 }
 
@@ -201,8 +518,9 @@ fn tool_definitions() -> Vec<Value> {
     vec![
         json!({
             "name": "scan",
-            "description": "Analyse a directory or volume and return totals, counts, largest directories/files, extensions and warnings. Start with this tool.",
-            "inputSchema": schema(&[], &[])
+            "description": "Analyse a directory or volume and return totals, counts, largest directories/files, extensions and warnings. Cached in memory so follow-up calls are instant.",
+            "inputSchema": schema(&[], &[]),
+            "annotations": read_only_annotations("Scan Directory or Volume")
         }),
         json!({
             "name": "search",
@@ -210,44 +528,52 @@ fn tool_definitions() -> Vec<Value> {
             "inputSchema": schema(&["pattern"], &[
                 ("pattern", json!({"type": "string", "description": "Substring or glob pattern matched against name and relative path"})),
                 ("type", json!({"type": "string", "enum": ["file", "dir", "any"], "description": "Entry type to match (default any)"}))
-            ])
+            ]),
+            "annotations": read_only_annotations("Search Index")
         }),
         json!({
             "name": "largest",
             "description": "List the largest files by logical or allocated size.",
-            "inputSchema": schema(&[], &[])
+            "inputSchema": schema(&[], &[]),
+            "annotations": read_only_annotations("Largest Files")
         }),
         json!({
             "name": "folders",
             "description": "Rank directories by total descendant size.",
             "inputSchema": schema(&[], &[
                 ("depth", json!({"type": "integer", "minimum": 1, "description": "Maximum directory depth to include"}))
-            ])
+            ]),
+            "annotations": read_only_annotations("Largest Folders")
         }),
         json!({
             "name": "extensions",
             "description": "Storage breakdown by file extension.",
-            "inputSchema": schema(&[], &[])
+            "inputSchema": schema(&[], &[]),
+            "annotations": read_only_annotations("Extension Breakdown")
         }),
         json!({
             "name": "duplicates",
             "description": "Find duplicate files using staged hashing (size -> partial hash -> full BLAKE3). min_size defaults to 1MB for speed.",
-            "inputSchema": schema(&[], &[])
+            "inputSchema": schema(&[], &[]),
+            "annotations": read_only_annotations("Find Duplicates")
         }),
         json!({
             "name": "empty",
             "description": "Find empty files and empty directories.",
-            "inputSchema": schema(&[], &[])
+            "inputSchema": schema(&[], &[]),
+            "annotations": read_only_annotations("Empty Files & Directories")
         }),
         json!({
             "name": "insights",
             "description": "Storage insights: large files, old and cold files, temp/cache directories, size and age distributions.",
-            "inputSchema": schema(&[], &[])
+            "inputSchema": schema(&[], &[]),
+            "annotations": read_only_annotations("Storage Insights")
         }),
         json!({
             "name": "cleanup",
             "description": "Read-only cleanup candidate report grouped by category (temp/cache/build dirs, large/old logs, old installers, crash dumps, large old files). Never deletes anything.",
-            "inputSchema": schema(&[], &[])
+            "inputSchema": schema(&[], &[]),
+            "annotations": read_only_annotations("Cleanup Candidates")
         }),
         json!({
             "name": "file",
@@ -257,89 +583,49 @@ fn tool_definitions() -> Vec<Value> {
                 "properties": {
                     "path": {"type": "string", "description": "Path to the file to inspect"},
                     "hash": {"type": "string", "enum": ["auto", "always", "never"], "description": "BLAKE3 hashing mode (default auto: files <= 64 MB)"},
-                    "use_mft": {"type": "boolean", "description": "Include elevated NTFS $MFT record internals on Windows (default true)"}
+                    "use_mft": {"type": "boolean", "description": "Include elevated NTFS $MFT record internals on Windows (default true)"},
+                    "compact": {"type": "boolean", "description": "Omit verbose/redundant fields to save context tokens (default false)"}
                 },
                 "required": ["path"]
-            }
+            },
+            "annotations": read_only_annotations("Inspect Single File")
+        }),
+        json!({
+            "name": "session",
+            "description": "Inspect or clear the in-memory MCP session scan cache.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["status", "clear"], "description": "Action to perform (default status)"}
+                }
+            },
+            "annotations": read_only_annotations("Session Cache Status")
         }),
     ]
 }
 
-fn call_tool(name: &str, args: &Value) -> Result<Value, String> {
+fn call_tool(name: &str, args: &Value, session: &mut SessionCache) -> Result<Value, String> {
     let to_text = |v: &Value| -> Result<String, String> {
         serde_json::to_string(v).map_err(|e| e.to_string())
     };
-    let text = match name {
-        "scan" => {
-            let p = prepare(args)?;
-            let sort = parse_sort(args);
-            to_text(&crate::output::summary_json(&p.res, p.top, &p.filter, sort))?
-        }
-        "search" => {
-            let pattern = arg_str(args, "pattern")
-                .ok_or_else(|| "missing required argument 'pattern'".to_string())?;
-            let p = prepare(args)?;
-            let st = match arg_str(args, "type")
-                .unwrap_or_else(|| "any".into())
-                .to_lowercase()
-                .as_str()
-            {
-                "file" => SearchType::File,
-                "dir" | "directory" => SearchType::Dir,
-                _ => SearchType::Any,
-            };
-            let sort = parse_sort(args);
-            let (rows, total) = analysis::search(&p.res, &pattern, st, &p.filter, sort, p.top);
-            to_text(&crate::output::search_json(
-                &p.res, &rows, total, &pattern, st, &p.filter, sort,
-            ))?
-        }
-        "largest" => {
-            let p = prepare(args)?;
-            let sort = parse_sort(args);
-            let rows = analysis::largest_files(&p.res, p.top, sort, &p.filter);
-            to_text(&crate::output::largest_json(&p.res, &rows, sort, &p.filter))?
-        }
-        "folders" => {
-            let p = prepare(args)?;
-            let sort = parse_sort(args);
-            let depth = args
-                .get("depth")
-                .and_then(|v| v.as_u64())
-                .map(|d| d.max(1) as usize);
-            let rows = analysis::largest_dirs(&p.res, p.top, sort, depth);
-            to_text(&crate::output::folders_json(&p.res, &rows, depth, sort))?
-        }
-        "extensions" => {
-            let p = prepare(args)?;
-            let rows = analysis::extension_stats(&p.res, &p.filter);
-            to_text(&crate::output::extensions_json(&p.res, &rows, &p.filter))?
-        }
-        "duplicates" => {
-            let mut a = args.clone();
-            if a.get("min_size").is_none() {
-                if let Some(o) = a.as_object_mut() {
-                    o.insert("min_size".into(), json!("1MB"));
+    let compact = arg_bool(args, "compact");
+
+    let mut payload = match name {
+        "session" => {
+            let action = arg_str(args, "action").unwrap_or_else(|| "status".into());
+            match action.to_lowercase().as_str() {
+                "clear" => {
+                    let removed = session.clear();
+                    json!({
+                        "schema": crate::output::SCHEMA,
+                        "command": "session",
+                        "action": "clear",
+                        "removed_scans": removed,
+                        "cached_scans": 0,
+                    })
                 }
+                _ => session.status_json(),
             }
-            let p = prepare(&a)?;
-            let rep = analysis::find_duplicates(&p.res, &p.filter, None);
-            to_text(&crate::output::duplicates_json(&p.res, &rep, &p.filter))?
-        }
-        "empty" => {
-            let p = prepare(args)?;
-            let rep = analysis::find_empty(&p.res, &p.filter);
-            to_text(&crate::output::empty_json(&p.res, &rep, &p.filter))?
-        }
-        "insights" => {
-            let p = prepare(args)?;
-            let ins = analysis::insights(&p.res);
-            to_text(&crate::output::insights_json(&p.res, &ins))?
-        }
-        "cleanup" => {
-            let p = prepare(args)?;
-            let rep = analysis::cleanup_candidates(&p.res, &p.filter, p.top);
-            to_text(&crate::output::cleanup_json(&p.res, &rep, &p.filter))?
         }
         "file" => {
             let path = arg_str(args, "path")
@@ -360,10 +646,85 @@ fn call_tool(name: &str, args: &Value) -> Result<Value, String> {
             let opts = crate::inspect::InspectOptions { hash, use_mft };
             let report =
                 crate::inspect::inspect_file(Path::new(&path), &opts).map_err(|e| e.to_string())?;
-            to_text(&crate::inspect::file_report_json(&report))?
+            crate::inspect::file_report_json(&report)
+        }
+        "scan" | "search" | "largest" | "folders" | "extensions" | "duplicates" | "empty"
+        | "insights" | "cleanup" => {
+            let (target, is_volume, engine) = resolve_target_and_engine(args)?;
+            let excludes = arg_str_list(args, "exclude");
+            let refresh = arg_bool(args, "refresh");
+            let mut filter = parse_filter(args)?;
+            if name == "duplicates" && filter.min_size.is_none() {
+                filter.min_size = Some(1024 * 1024);
+            }
+            let top = arg_usize(args, "top", 20).clamp(1, 500);
+            let sort = parse_sort(args);
+
+            let (res, hit, age_secs, cached_count) =
+                session.get_or_scan(&target, is_volume, engine, excludes, refresh)?;
+
+            let mut v = match name {
+                "scan" => crate::output::summary_json(res, top, &filter, sort),
+                "search" => {
+                    let pattern = arg_str(args, "pattern")
+                        .ok_or_else(|| "missing required argument 'pattern'".to_string())?;
+                    let st = match arg_str(args, "type")
+                        .unwrap_or_else(|| "any".into())
+                        .to_lowercase()
+                        .as_str()
+                    {
+                        "file" => SearchType::File,
+                        "dir" | "directory" => SearchType::Dir,
+                        _ => SearchType::Any,
+                    };
+                    let (rows, total) = analysis::search(res, &pattern, st, &filter, sort, top);
+                    crate::output::search_json(res, &rows, total, &pattern, st, &filter, sort)
+                }
+                "largest" => {
+                    let rows = analysis::largest_files(res, top, sort, &filter);
+                    crate::output::largest_json(res, &rows, sort, &filter)
+                }
+                "folders" => {
+                    let depth = args
+                        .get("depth")
+                        .and_then(|v| v.as_u64())
+                        .map(|d| d.max(1) as usize);
+                    let rows = analysis::largest_dirs(res, top, sort, depth);
+                    crate::output::folders_json(res, &rows, depth, sort)
+                }
+                "extensions" => {
+                    let rows = analysis::extension_stats(res, &filter);
+                    crate::output::extensions_json(res, &rows, &filter)
+                }
+                "duplicates" => {
+                    let rep = analysis::find_duplicates(res, &filter, None);
+                    crate::output::duplicates_json(res, &rep, &filter)
+                }
+                "empty" => {
+                    let rep = analysis::find_empty(res, &filter);
+                    crate::output::empty_json(res, &rep, &filter)
+                }
+                "insights" => {
+                    let ins = analysis::insights(res);
+                    crate::output::insights_json(res, &ins)
+                }
+                "cleanup" => {
+                    let rep = analysis::cleanup_candidates(res, &filter, top);
+                    crate::output::cleanup_json(res, &rep, &filter)
+                }
+                _ => unreachable!(),
+            };
+            attach_session_meta(&mut v, hit, age_secs, cached_count);
+            v
         }
         other => return Err(format!("unknown tool '{}'", other)),
     };
+
+    if compact {
+        compact_value(&mut payload);
+    }
+
+    let text = to_text(&payload)?;
     Ok(json!({
         "content": [{"type": "text", "text": text}],
         "isError": false
@@ -372,6 +733,10 @@ fn call_tool(name: &str, args: &Value) -> Result<Value, String> {
 
 /// Run the MCP server on stdin/stdout until EOF.
 pub fn run_mcp() -> Result<(), String> {
+    if io::stdin().is_terminal() {
+        print_guide(true);
+    }
+    let mut session = SessionCache::default();
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut out = stdout.lock();
@@ -416,7 +781,7 @@ pub fn run_mcp() -> Result<(), String> {
                         "protocolVersion": protocol,
                         "capabilities": {"tools": {"listChanged": false}},
                         "serverInfo": {"name": "diskx", "version": env!("CARGO_PKG_VERSION")},
-                        "instructions": "DiskX is a read-only filesystem intelligence tool. Use scan first, then drill down with search, largest, folders, extensions, duplicates, empty, insights and cleanup. All tools return JSON strings."
+                        "instructions": "DiskX is a read-only filesystem intelligence tool. Use scan first (it caches the index in memory for instant follow-up queries), then drill down with search, largest, folders, extensions, duplicates, empty, insights, cleanup, or file (for deep single-file inspection). Pass refresh: true to rescan or compact: true to save tokens. Use session to inspect/clear cached scans. All tools return JSON strings."
                     }
                 })
             }
@@ -432,7 +797,7 @@ pub fn run_mcp() -> Result<(), String> {
                     .get("arguments")
                     .cloned()
                     .unwrap_or_else(|| json!({}));
-                match call_tool(name, &args) {
+                match call_tool(name, &args, &mut session) {
                     Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
                     Err(e) => json!({
                         "jsonrpc": "2.0",

@@ -443,3 +443,93 @@ fn mcp_server_protocol() {
 
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn mcp_session_cache_compact_and_guide() {
+    // --guide prints beginner instructions cleanly.
+    let guide = run(&["mcp", "--guide"]);
+    assert!(guide.status.success());
+    let gtext = String::from_utf8_lossy(&guide.stdout);
+    assert!(gtext.contains("Model Context Protocol"));
+    assert!(gtext.contains("mcpServers"));
+    assert!(gtext.contains("session"));
+
+    // --print-config outputs valid JSON snippet.
+    let cfg = run_json(&["mcp", "--print-config"]);
+    assert_eq!(cfg["mcpServers"]["diskx"]["command"], "diskx");
+    assert_eq!(cfg["mcpServers"]["diskx"]["args"][0], "mcp");
+
+    let base = fixture("mcp_cache");
+    let p = base.to_string_lossy().to_string();
+
+    let mut child = Command::new(bin())
+        .arg("mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn mcp server");
+    {
+        let stdin = child.stdin.as_mut().unwrap();
+        let lines = [
+            serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
+            serde_json::json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scan","arguments":{"path": p, "compact": true}}}),
+            serde_json::json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"largest","arguments":{"path": p, "compact": true, "top": 2}}}),
+            serde_json::json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"session","arguments":{"action":"status"}}}),
+            serde_json::json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"largest","arguments":{"path": p, "refresh": true, "top": 2}}}),
+            serde_json::json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"session","arguments":{"action":"clear"}}}),
+        ];
+        for line in lines {
+            writeln!(stdin, "{}", line).unwrap();
+        }
+        stdin.flush().unwrap();
+    }
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let responses: Vec<Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(responses.len(), 6);
+
+    // Every tool has readOnlyHint annotation.
+    for tool in responses[0]["result"]["tools"].as_array().unwrap() {
+        assert_eq!(tool["annotations"]["readOnlyHint"], true);
+        assert_eq!(tool["annotations"]["destructiveHint"], false);
+    }
+
+    let parse_payload = |idx: usize| -> Value {
+        serde_json::from_str(
+            responses[idx]["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap()
+    };
+
+    // First scan is a cache miss; compact omits absolute_path.
+    let s1 = parse_payload(1);
+    assert_eq!(s1["session_cache"]["hit"], false);
+    assert!(s1["largest_files"][0].get("absolute_path").is_none());
+
+    // Second call with same target is an instant cache hit.
+    let l1 = parse_payload(2);
+    assert_eq!(l1["session_cache"]["hit"], true);
+    assert_eq!(l1["session_cache"]["cached_scans"], 1);
+
+    // Session status shows 1 cached scan.
+    let st = parse_payload(3);
+    assert_eq!(st["cached_scans"], 1);
+
+    // refresh: true forces a fresh scan (miss).
+    let l2 = parse_payload(4);
+    assert_eq!(l2["session_cache"]["hit"], false);
+
+    // session clear empties the cache.
+    let clr = parse_payload(5);
+    assert_eq!(clr["removed_scans"], 1);
+    assert_eq!(clr["cached_scans"], 0);
+
+    let _ = fs::remove_dir_all(&base);
+}

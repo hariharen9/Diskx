@@ -364,7 +364,14 @@ pub struct PromptCmd {
 }
 
 #[derive(Args, Debug)]
-pub struct McpCmd {}
+pub struct McpCmd {
+    /// Print a beginner-friendly guide explaining MCP and how to connect DiskX, then exit
+    #[arg(long)]
+    pub guide: bool,
+    /// Print a ready-to-paste MCP client JSON configuration snippet and exit
+    #[arg(long, conflicts_with = "guide")]
+    pub print_config: bool,
+}
 
 #[derive(Args, Debug)]
 pub struct CompletionsCmd {

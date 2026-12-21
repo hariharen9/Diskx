@@ -42,7 +42,16 @@ fn run(cli: Cli) -> Result<(), String> {
         Cmd::Cleanup(c) => cmd_cleanup(c),
         Cmd::Report(c) => cmd_report(c),
         Cmd::Prompt(c) => cmd_prompt(c),
-        Cmd::Mcp(_) => mcp::run_mcp(),
+        Cmd::Mcp(c) => {
+            if c.guide {
+                mcp::print_guide(false);
+                Ok(())
+            } else if c.print_config {
+                print_json(&mcp::config_snippet_json())
+            } else {
+                mcp::run_mcp()
+            }
+        }
         Cmd::Completions(c) => cmd_completions(c),
     }
 }
