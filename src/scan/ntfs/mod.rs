@@ -473,18 +473,141 @@ pub fn scan_ntfs(
         next_usn: j.next_usn,
     });
 
-    // --- Cache lookup (only when explicitly requested) ---
+    // --- Cache lookup / incremental USN sync (only when explicitly requested) ---
     if opts.cache && !opts.refresh {
         if let Some(st) = stamp {
-            if let Some(mut cached) = cache::load(st) {
-                cached.meta.volume_serial = serial;
-                cached.meta.total_bytes = vinfo.total_bytes;
-                cached.meta.free_bytes = vinfo.free_bytes;
-                cached.meta.bytes_per_cluster = vdata.bytes_per_cluster;
-                cached.meta.bytes_per_sector = vdata.bytes_per_sector;
-                cached.meta.duration_ms = start.elapsed().as_millis() as u64;
-                cached.meta.cache_used = true;
-                return finalize_target(cached, target, is_volume, target_record, &drive);
+            if let Some((mut cached, cached_stamp)) =
+                cache::load_matching_journal(st.serial, st.journal_id)
+            {
+                if cached_stamp.mft_valid_length == st.mft_valid_length
+                    && cached_stamp.next_usn == st.next_usn
+                {
+                    cached.meta.volume_serial = serial;
+                    cached.meta.total_bytes = vinfo.total_bytes;
+                    cached.meta.free_bytes = vinfo.free_bytes;
+                    cached.meta.bytes_per_cluster = vdata.bytes_per_cluster;
+                    cached.meta.bytes_per_sector = vdata.bytes_per_sector;
+                    cached.meta.duration_ms = start.elapsed().as_millis() as u64;
+                    cached.meta.cache_used = true;
+                    return finalize_target(cached, target, is_volume, target_record, &drive);
+                }
+                // Try incremental USN journal sync when the journal has not wrapped
+                // and the MFT has not shrunk. Any structural change (new file/dir,
+                // hard-link, rename, delete, extension record) falls back cleanly to
+                // a full MFT read so the index is never stale or inconsistent.
+                if let Some(j) = journal {
+                    if cached_stamp.next_usn >= j.first_usn
+                        && cached_stamp.next_usn < st.next_usn
+                        && st.mft_valid_length >= cached_stamp.mft_valid_length
+                    {
+                        if let Some((changed_recs, synced_usn)) =
+                            vol.read_usn_changes(st.journal_id, cached_stamp.next_usn, 25_000)
+                        {
+                            let rec0_off = (vdata.mft_start_lcn as u64).saturating_mul(cluster);
+                            let mut buf0 = vec![0u8; record_size];
+                            if vol.read_exact_at(rec0_off, &mut buf0).is_ok() {
+                                let p0 = parse_record(&mut buf0, 0, true);
+                                let mut runs = p0.data_runs.clone();
+                                runs.sort_by_key(|r| r.vcn);
+                                if p0.valid
+                                    && !runs.is_empty()
+                                    && p0.attr_list_data_records.is_empty()
+                                {
+                                    let mut by_rec: HashMap<u64, u32> = HashMap::new();
+                                    for (i, e) in cached.entries.iter().enumerate() {
+                                        if !e.is_link_dup {
+                                            by_rec.insert(e.record, i as u32);
+                                        }
+                                    }
+                                    let mut can_patch = true;
+                                    let mut patched = 0usize;
+                                    for rec_num in &changed_recs {
+                                        if *rec_num == 0
+                                            || *rec_num == 5
+                                            || *rec_num >= total_records as u64
+                                        {
+                                            can_patch = false;
+                                            break;
+                                        }
+                                        let Some(&idx) = by_rec.get(rec_num) else {
+                                            // Newly created record -> full rescan for exact hierarchy.
+                                            can_patch = false;
+                                            break;
+                                        };
+                                        let off = rec_num * record_size as u64;
+                                        let mut rbuf = vec![0u8; record_size];
+                                        if read_runs_logical(&vol, &runs, cluster, off, &mut rbuf)
+                                            .is_err()
+                                        {
+                                            can_patch = false;
+                                            break;
+                                        }
+                                        let pr = parse_record(&mut rbuf, *rec_num, false);
+                                        if !pr.valid
+                                            || !pr.in_use
+                                            || pr.base_record != 0
+                                            || pr.hard_links > 1
+                                            || !pr.attr_list_data_records.is_empty()
+                                        {
+                                            can_patch = false;
+                                            break;
+                                        }
+                                        let e = &mut cached.entries[idx as usize];
+                                        let is_dir = pr.flags & 0x02 != 0;
+                                        if is_dir != e.is_dir() {
+                                            can_patch = false;
+                                            break;
+                                        }
+                                        // Update in-place metadata; keep hierarchy intact if parent/name match.
+                                        if !is_dir {
+                                            e.logical = pr.logical;
+                                            e.allocated = pr.allocated;
+                                        }
+                                        e.flags = pr.std_flags
+                                            | pr.names.iter().fold(0u32, |a, n| a | n.flags);
+                                        if pr.std_created != 0 {
+                                            e.created = pr.std_created;
+                                        }
+                                        if pr.std_modified != 0 {
+                                            e.modified = pr.std_modified;
+                                        }
+                                        patched += 1;
+                                    }
+                                    if can_patch {
+                                        cached.rebuild_links();
+                                        cached.aggregate(0);
+                                        cached.meta.volume_serial = serial;
+                                        cached.meta.total_bytes = vinfo.total_bytes;
+                                        cached.meta.free_bytes = vinfo.free_bytes;
+                                        cached.meta.bytes_per_cluster = vdata.bytes_per_cluster;
+                                        cached.meta.bytes_per_sector = vdata.bytes_per_sector;
+                                        cached.meta.duration_ms =
+                                            start.elapsed().as_millis() as u64;
+                                        cached.meta.cache_used = true;
+                                        cached.meta.warnings.push(format!(
+                                            "incremental USN cache sync: updated {} changed MFT record(s)",
+                                            patched
+                                        ));
+                                        let new_stamp = CacheStamp {
+                                            serial: st.serial,
+                                            mft_valid_length: st.mft_valid_length,
+                                            journal_id: st.journal_id,
+                                            next_usn: synced_usn.max(st.next_usn),
+                                        };
+                                        let _ = cache::save(&cached, new_stamp, now_unix() as u64);
+                                        return finalize_target(
+                                            cached,
+                                            target,
+                                            is_volume,
+                                            target_record,
+                                            &drive,
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

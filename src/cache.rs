@@ -139,7 +139,20 @@ pub fn save(res: &ScanResult, stamp: CacheStamp, saved_at: u64) -> std::io::Resu
 
 /// Load and validate a cached volume snapshot.
 pub fn load(stamp: CacheStamp) -> Option<ScanResult> {
-    let path = cache_path(stamp.serial)?;
+    let (res, cached_stamp) = load_matching_journal(stamp.serial, stamp.journal_id)?;
+    if cached_stamp.mft_valid_length != stamp.mft_valid_length
+        || cached_stamp.next_usn != stamp.next_usn
+    {
+        return None;
+    }
+    Some(res)
+}
+
+/// Load a cached volume snapshot whose volume serial and USN journal ID match,
+/// returning its stored stamp so the caller can decide between an exact hit,
+/// incremental USN sync, or a full rescan.
+pub fn load_matching_journal(serial: u32, journal_id: u64) -> Option<(ScanResult, CacheStamp)> {
+    let path = cache_path(serial)?;
     let data = fs::read(&path).ok()?;
     let mut r = Reader {
         data: &data,
@@ -151,9 +164,9 @@ pub fn load(stamp: CacheStamp) -> Option<ScanResult> {
     if r.u32()? != VERSION {
         return None;
     }
-    let serial = r.u32()?;
+    let file_serial = r.u32()?;
     let mft_valid_length = r.u64()?;
-    let journal_id = r.u64()?;
+    let file_journal_id = r.u64()?;
     let next_usn = r.i64()?;
     let saved_at = r.u64()?;
     let cluster = r.u32()?;
@@ -164,11 +177,7 @@ pub fn load(stamp: CacheStamp) -> Option<ScanResult> {
     let names_len = r.u64()? as usize;
     let hash_bytes = r.take(32)?;
     let payload = &data[r.pos..];
-    if serial != stamp.serial
-        || mft_valid_length != stamp.mft_valid_length
-        || journal_id != stamp.journal_id
-        || next_usn != stamp.next_usn
-    {
+    if file_serial != serial || file_journal_id != journal_id {
         return None;
     }
     let expected_len = entry_count.checked_mul(82)?.checked_add(names_len)?;
@@ -253,7 +262,15 @@ pub fn load(stamp: CacheStamp) -> Option<ScanResult> {
     };
     res.rebuild_links();
     res.aggregate(0);
-    Some(res)
+    Some((
+        res,
+        CacheStamp {
+            serial: file_serial,
+            mft_valid_length,
+            journal_id: file_journal_id,
+            next_usn,
+        },
+    ))
 }
 
 /// Delete cached snapshots. Returns number of files removed.

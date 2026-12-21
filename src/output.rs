@@ -1106,6 +1106,21 @@ pub fn insights_json(res: &ScanResult, ins: &Insights) -> Value {
             "logical_bytes": ins.cold_files_logical,
             "top": ins.cold_files_top.iter().map(|f| file_json(res, f)).collect::<Vec<_>>(),
         },
+        "size_anomalies": {
+            "cloud_placeholders": {
+                "count": ins.size_anomalies.cloud_count,
+                "logical_bytes": ins.size_anomalies.cloud_logical_bytes,
+                "allocated_bytes": ins.size_anomalies.cloud_allocated_bytes,
+                "top": ins.size_anomalies.cloud_top.iter().map(|f| file_json(res, f)).collect::<Vec<_>>(),
+            },
+            "sparse_or_compressed": {
+                "count": ins.size_anomalies.sparse_or_compressed_count,
+                "logical_bytes": ins.size_anomalies.sparse_or_compressed_logical_bytes,
+                "allocated_bytes": ins.size_anomalies.sparse_or_compressed_allocated_bytes,
+                "saved_bytes": ins.size_anomalies.sparse_or_compressed_logical_bytes.saturating_sub(ins.size_anomalies.sparse_or_compressed_allocated_bytes),
+                "top": ins.size_anomalies.sparse_or_compressed_top.iter().map(|f| file_json(res, f)).collect::<Vec<_>>(),
+            },
+        },
         "temp_and_cache_directories": {
             "count": ins.temp_dirs_total,
             "top": ins.temp_dirs.iter().map(|d| dir_json(res, d)).collect::<Vec<_>>(),
@@ -1158,6 +1173,29 @@ pub fn print_insights(res: &ScanResult, pal: &Palette, ins: &Insights) {
         pal.green(&human_size(ins.cold_files_logical)),
         human_count(ins.cold_files_count)
     );
+    let sa = &ins.size_anomalies;
+    if sa.cloud_count > 0 {
+        println!(
+            "  {}  {} files · {} logical vs {} on disk",
+            pal.yellow("Cloud placeholders:"),
+            human_count(sa.cloud_count),
+            human_size(sa.cloud_logical_bytes),
+            human_size(sa.cloud_allocated_bytes)
+        );
+    }
+    if sa.sparse_or_compressed_count > 0 {
+        println!(
+            "  {}  {} files · {} logical vs {} on disk (saves {})",
+            pal.cyan("Sparse / compressed:"),
+            human_count(sa.sparse_or_compressed_count),
+            human_size(sa.sparse_or_compressed_logical_bytes),
+            human_size(sa.sparse_or_compressed_allocated_bytes),
+            human_size(
+                sa.sparse_or_compressed_logical_bytes
+                    .saturating_sub(sa.sparse_or_compressed_allocated_bytes)
+            )
+        );
+    }
 
     section(pal, "SIZE DISTRIBUTION");
     let total = res.total_logical().max(1);

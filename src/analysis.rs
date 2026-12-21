@@ -503,6 +503,18 @@ pub struct AgeBucket {
 }
 
 #[derive(Clone, Debug, Default)]
+pub struct SizeAnomalySummary {
+    pub cloud_count: u64,
+    pub cloud_logical_bytes: u64,
+    pub cloud_allocated_bytes: u64,
+    pub cloud_top: Vec<FileRow>,
+    pub sparse_or_compressed_count: u64,
+    pub sparse_or_compressed_logical_bytes: u64,
+    pub sparse_or_compressed_allocated_bytes: u64,
+    pub sparse_or_compressed_top: Vec<FileRow>,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct Insights {
     pub large_files: Vec<FileRow>,
     pub large_files_count: u64,
@@ -515,6 +527,7 @@ pub struct Insights {
     pub cold_files_count: u64,
     pub cold_files_logical: u64,
     pub cold_files_top: Vec<FileRow>,
+    pub size_anomalies: SizeAnomalySummary,
     pub temp_dirs: Vec<DirRow>,
     pub temp_dirs_total: u64,
     pub buckets: Vec<SizeBucket>,
@@ -556,9 +569,41 @@ pub fn insights(res: &ScanResult) -> Insights {
     let mut cold_files_count = 0u64;
     let mut cold_files_logical = 0u64;
     let mut cold_idx: Vec<u32> = Vec::new();
+    let mut cloud_idx: Vec<u32> = Vec::new();
+    let mut cloud_count = 0u64;
+    let mut cloud_logical = 0u64;
+    let mut cloud_allocated = 0u64;
+    let mut sparse_idx: Vec<u32> = Vec::new();
+    let mut sparse_count = 0u64;
+    let mut sparse_logical = 0u64;
+    let mut sparse_allocated = 0u64;
+
+    const ATTR_SPARSE: u32 = 0x200;
+    const ATTR_COMPRESSED: u32 = 0x800;
+    const ATTR_OFFLINE: u32 = 0x1000;
+    const ATTR_RECALL_ON_OPEN: u32 = 0x0004_0000;
+    const ATTR_RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
 
     for (idx, e) in res.files() {
         let s = e.logical;
+        if !e.is_link_dup {
+            let is_cloud =
+                e.flags & (ATTR_OFFLINE | ATTR_RECALL_ON_OPEN | ATTR_RECALL_ON_DATA_ACCESS) != 0;
+            let is_sparse_or_compressed = !is_cloud
+                && (e.flags & (ATTR_SPARSE | ATTR_COMPRESSED) != 0
+                    || (s >= 4096 && e.allocated < s));
+            if is_cloud {
+                cloud_count += 1;
+                cloud_logical += s;
+                cloud_allocated += e.allocated;
+                cloud_idx.push(idx);
+            } else if is_sparse_or_compressed {
+                sparse_count += 1;
+                sparse_logical += s;
+                sparse_allocated += e.allocated;
+                sparse_idx.push(idx);
+            }
+        }
         let si = if s < 1024 {
             0
         } else if s < 1024 * 1024 {
@@ -626,6 +671,15 @@ pub fn insights(res: &ScanResult) -> Insights {
     sort_files(&mut cold_files_top, SortKey::Logical);
     cold_files_top.truncate(10);
 
+    let mut cloud_top: Vec<FileRow> = cloud_idx.into_iter().map(|i| file_row(res, i)).collect();
+    sort_files(&mut cloud_top, SortKey::Logical);
+    cloud_top.truncate(10);
+
+    let mut sparse_or_compressed_top: Vec<FileRow> =
+        sparse_idx.into_iter().map(|i| file_row(res, i)).collect();
+    sort_files(&mut sparse_or_compressed_top, SortKey::Logical);
+    sparse_or_compressed_top.truncate(10);
+
     let temp_names = [
         "temp",
         "tmp",
@@ -659,7 +713,7 @@ pub fn insights(res: &ScanResult) -> Insights {
             continue;
         }
         let lname = d.name.to_lowercase();
-        let lpath = d.path.to_lowercase();
+        let lpath = d.path.to_lowercase().replace('/', "\\");
         let is_temp = temp_names
             .iter()
             .any(|t| lname == *t || lname.ends_with(&format!(" {}", t)))
@@ -689,6 +743,16 @@ pub fn insights(res: &ScanResult) -> Insights {
         cold_files_count,
         cold_files_logical,
         cold_files_top,
+        size_anomalies: SizeAnomalySummary {
+            cloud_count,
+            cloud_logical_bytes: cloud_logical,
+            cloud_allocated_bytes: cloud_allocated,
+            cloud_top,
+            sparse_or_compressed_count: sparse_count,
+            sparse_or_compressed_logical_bytes: sparse_logical,
+            sparse_or_compressed_allocated_bytes: sparse_allocated,
+            sparse_or_compressed_top,
+        },
         temp_dirs,
         temp_dirs_total,
         buckets: size_labels
@@ -918,7 +982,7 @@ pub fn cleanup_candidates(res: &ScanResult, filter: &FileFilter, limit: usize) -
             continue;
         }
         let lname = d.name.to_lowercase();
-        let lpath = d.path.to_lowercase();
+        let lpath = d.path.to_lowercase().replace('/', "\\");
         let is_candidate = dir_names.iter().any(|t| lname == *t)
             || lpath.contains("\\appdata\\local\\temp")
             || lpath.contains("\\windows\\temp")

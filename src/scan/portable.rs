@@ -110,12 +110,41 @@ fn unix_fs_name(target: &Path) -> String {
     "unix".to_string()
 }
 
+#[cfg(target_os = "linux")]
+fn linux_mount_point(target: &Path) -> String {
+    let abs = std::fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
+    let abs_s = abs.to_string_lossy();
+    let Ok(contents) = std::fs::read_to_string("/proc/mounts") else {
+        return "/".to_string();
+    };
+    let mut best = "/".to_string();
+    for line in contents.lines() {
+        let mut parts = line.split_whitespace();
+        let _dev = parts.next();
+        let Some(mp_raw) = parts.next() else {
+            continue;
+        };
+        let mp = mp_raw.replace("\\040", " ");
+        let matches = mp == "/"
+            || abs_s.as_ref() == mp
+            || (abs_s.starts_with(&mp) && abs_s.as_bytes().get(mp.len()) == Some(&b'/'));
+        if matches && mp.len() >= best.len() {
+            best = mp;
+        }
+    }
+    best
+}
+
 #[cfg(unix)]
 pub fn volume_stats(target: &Path) -> VolumeStats {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
+    #[cfg(target_os = "linux")]
+    let mount_name = linux_mount_point(target);
+    #[cfg(not(target_os = "linux"))]
+    let mount_name = "/".to_string();
     let mut stats = VolumeStats {
-        name: "/".to_string(),
+        name: mount_name,
         filesystem: unix_fs_name(target),
         serial: 0,
         total_bytes: 0,

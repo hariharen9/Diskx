@@ -7,9 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-21
+
 ### Added
 
-- Marketing landing page (`index.html`) published with GitHub Pages at <https://hariharen9.github.io/Diskx/>: dark/light theme, interactive logical-vs-allocated demo, MCP transcript, command/install tabs, comparison tables and FAQ. Includes full Open Graph/Twitter metadata using `assets/thumb.png`, canonical URL, skip link, `<main>` landmark, keyboard-accessible tabs and mobile fixes.
+- **Deep single-file inspection** (`diskx <file>`, `diskx file <file>`, `diskx inspect <file>`, MCP `file` tool):
+  - Windows: exact on-disk size (`GetCompressedFileSizeW`), File ID & attributes, canonical path, hard-link enumeration, NTFS alternate data streams (with `:Zone.Identifier` preview), cloud placeholder flags, and optional elevated raw `$MFT` record internals (resident vs extents/fragmentation).
+  - macOS / Linux: inode, device, permissions, uid/gid, sparse block allocation, `ctime`, special file types, symlink target & broken-link detection, and extended attributes (`xattrs`).
+  - Cross-platform: magic-byte detection (incl. GGUF, Safetensors, VHDX), extension mismatch warnings, UTF-8/BOM text & line-ending detection, and BLAKE3 hashing (`--hash` / `--no-hash`, auto ≤ 64 MiB, skipped for cloud placeholders).
+- **Automatic time & change intelligence** (`diskx diff`, `diskx snapshot`, MCP `diff` / `snapshot` tools):
+  - Zero-setup `diskx diff` falls back to recent-activity (mtime) forensics (`--since`, default `7d`) on first run and auto-saves a rolling baseline (`.dxsnap`, rotating newest 10 per target). Subsequent runs perform exact before/after diffs with non-overlapping `culprits` deduplication. Default `diskx` / `diskx scan` remains untouched.
+  - Manual `diskx snapshot save|list|delete` and explicit `-o FILE` support.
+- **Git repository storage intelligence** (`diskx git`, MCP `git` tool):
+  - Auto-detects Git repositories (single repo or multi-repo workspace) from the in-memory index and classifies `tracked`, `ignored`, `untracked`, and `.git` sizes using read-only `git ls-files -z` with zero extra `stat()` calls.
+- **MCP v2** (`diskx mcp`):
+  - In-memory `SessionCache` keyed by `(target, is_volume, engine, sorted_excludes)` with `refresh: true` and `session` (`status` / `clear`) tool.
+  - Beginner-friendly setup guide banner on stderr when launched in an interactive terminal (stdout stays pure JSON-RPC), plus `diskx mcp --guide` and `diskx mcp --print-config`.
+  - Read-only `annotations` across all 14 tools.
+- **Token-efficient `--compact` mode** shared across CLI JSON/YAML and MCP.
+- **`diskx tree --json` / `--yaml`** support.
+- **Interactive HTML report treemap** (`src/report.rs`): self-contained proportional treemap with hover tooltips, click-to-filter tables, Clear button, and status badges.
+- **`diskx prompt --copy`**: cross-platform clipboard copy (`clip` / `pbcopy` / `wl-copy` / `xclip` / `xsel`).
+- **Cloud placeholder / sparse / compression visibility** in `diskx insights` (human & JSON/YAML) flagging `logical >> allocated` files without extra `stat()` calls.
+- **Incremental NTFS USN cache sync** (`FSCTL_READ_USN_JOURNAL`) on Windows: patches in-place changed MFT records without discarding the cache; falls back cleanly to a full `$MFT` read on structural changes.
+- **Unix accuracy polish**: path separator normalization in `analysis.rs` and real mount-point resolution via `/proc/mounts` on Linux.
+- Marketing landing page (`index.html`) published at <https://diskx.netlify.app/>, updated alongside `README.md` and `AGENTS.md` for all v0.5.0 features.
 
 ## [0.4.0] - 2026-12-20
 

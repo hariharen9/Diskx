@@ -16,6 +16,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 use windows_sys::Win32::System::IO::{DeviceIoControl, OVERLAPPED};
 
 pub const FSCTL_GET_NTFS_VOLUME_DATA: u32 = 0x0009_0064;
+pub const FSCTL_READ_USN_JOURNAL: u32 = 0x0009_00BB;
 pub const FSCTL_QUERY_USN_JOURNAL: u32 = 0x0009_00F4;
 
 pub fn to_wide(s: &str) -> Vec<u16> {
@@ -54,6 +55,18 @@ pub struct NtfsVolumeData {
     pub mft2_start_lcn: i64,
     pub mft_zone_start: i64,
     pub mft_zone_end: i64,
+}
+
+/// READ_USN_JOURNAL_DATA_V0.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug)]
+pub struct ReadUsnJournalDataV0 {
+    pub start_usn: i64,
+    pub reason_mask: u32,
+    pub return_only_on_close: u32,
+    pub timeout: u64,
+    pub bytes_to_wait_for: u64,
+    pub usn_journal_id: u64,
 }
 
 /// USN_JOURNAL_DATA_V0.
@@ -241,6 +254,70 @@ impl VolumeHandle {
         } else {
             Some(data)
         }
+    }
+
+    /// Read unique changed MFT record numbers from the USN journal starting at `start_usn`.
+    /// Returns `None` if the journal cannot be read or more than `max_records` unique records
+    /// changed (signaling the caller to fall back to a full `$MFT` scan).
+    pub fn read_usn_changes(
+        &self,
+        journal_id: u64,
+        start_usn: i64,
+        max_records: usize,
+    ) -> Option<(Vec<u64>, i64)> {
+        let mut cursor = start_usn;
+        let mut changed = std::collections::HashSet::new();
+        let mut buf = vec![0u8; 64 * 1024];
+
+        for _ in 0..128 {
+            let input = ReadUsnJournalDataV0 {
+                start_usn: cursor,
+                reason_mask: 0xFFFF_FFFF,
+                return_only_on_close: 0,
+                timeout: 0,
+                bytes_to_wait_for: 0,
+                usn_journal_id: journal_id,
+            };
+            let mut returned = 0u32;
+            let ok = unsafe {
+                DeviceIoControl(
+                    self.handle,
+                    FSCTL_READ_USN_JOURNAL,
+                    &input as *const _ as *const _,
+                    std::mem::size_of::<ReadUsnJournalDataV0>() as u32,
+                    buf.as_mut_ptr() as *mut _,
+                    buf.len() as u32,
+                    &mut returned,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 || (returned as usize) < 8 {
+                return None;
+            }
+            let next_usn = i64::from_le_bytes(buf[0..8].try_into().ok()?);
+            let mut pos = 8usize;
+            let end = returned as usize;
+            let mut saw_record = false;
+            while pos + 60 <= end {
+                let rec_len = u32::from_le_bytes(buf[pos..pos + 4].try_into().ok()?) as usize;
+                if rec_len < 60 || pos + rec_len > end {
+                    break;
+                }
+                let file_ref = u64::from_le_bytes(buf[pos + 8..pos + 16].try_into().ok()?)
+                    & 0x0000_FFFF_FFFF_FFFF;
+                changed.insert(file_ref);
+                if changed.len() > max_records {
+                    return None;
+                }
+                saw_record = true;
+                pos += rec_len;
+            }
+            if next_usn <= cursor || !saw_record {
+                return Some((changed.into_iter().collect(), next_usn.max(cursor)));
+            }
+            cursor = next_usn;
+        }
+        None
     }
 
     /// Read exactly `buf.len()` bytes at a byte offset, satisfying volume sector alignment.
