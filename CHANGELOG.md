@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-21
+
+### Changed
+
+- Removed WinGet manifests and references (`packaging/winget/`, README, `index.html`, release workflow, and `scripts/update_manifests.py`) in favor of zero-PR automated publishing (GitHub Releases, `install.ps1`/`install.sh`, Scoop, and crates.io).
+
 ## [0.5.0] - 2026-12-21
 
 ### Added
