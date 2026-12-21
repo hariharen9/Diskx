@@ -249,6 +249,19 @@ fn tool_definitions() -> Vec<Value> {
             "description": "Read-only cleanup candidate report grouped by category (temp/cache/build dirs, large/old logs, old installers, crash dumps, large old files). Never deletes anything.",
             "inputSchema": schema(&[], &[])
         }),
+        json!({
+            "name": "file",
+            "description": "Deep read-only inspection of a single file: logical vs exact on-disk size, hard links, NTFS alternate data streams / Unix xattrs, elevated MFT record internals, cloud placeholder/sparse/compressed flags, magic-byte content type, extension mismatch warnings, text encoding/line endings, and BLAKE3 hash.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Path to the file to inspect"},
+                    "hash": {"type": "string", "enum": ["auto", "always", "never"], "description": "BLAKE3 hashing mode (default auto: files <= 64 MB)"},
+                    "use_mft": {"type": "boolean", "description": "Include elevated NTFS $MFT record internals on Windows (default true)"}
+                },
+                "required": ["path"]
+            }
+        }),
     ]
 }
 
@@ -327,6 +340,27 @@ fn call_tool(name: &str, args: &Value) -> Result<Value, String> {
             let p = prepare(args)?;
             let rep = analysis::cleanup_candidates(&p.res, &p.filter, p.top);
             to_text(&crate::output::cleanup_json(&p.res, &rep, &p.filter))?
+        }
+        "file" => {
+            let path = arg_str(args, "path")
+                .ok_or_else(|| "missing required argument 'path'".to_string())?;
+            let hash = match arg_str(args, "hash")
+                .unwrap_or_else(|| "auto".into())
+                .to_lowercase()
+                .as_str()
+            {
+                "always" => crate::inspect::HashMode::Always,
+                "never" => crate::inspect::HashMode::Never,
+                _ => crate::inspect::HashMode::Auto,
+            };
+            let use_mft = args
+                .get("use_mft")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let opts = crate::inspect::InspectOptions { hash, use_mft };
+            let report =
+                crate::inspect::inspect_file(Path::new(&path), &opts).map_err(|e| e.to_string())?;
+            to_text(&crate::inspect::file_report_json(&report))?
         }
         other => return Err(format!("unknown tool '{}'", other)),
     };

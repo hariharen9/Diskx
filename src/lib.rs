@@ -3,6 +3,7 @@ pub mod cache;
 pub mod cli;
 pub mod errors;
 pub mod format;
+pub mod inspect;
 pub mod mcp;
 pub mod model;
 pub mod output;

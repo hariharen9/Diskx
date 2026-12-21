@@ -40,6 +40,8 @@ pub enum Cmd {
     Explore(ExploreCmd),
     /// Show volume/filesystem information and engine availability
     Info(InfoCmd),
+    /// Inspect a single file in depth (metadata, on-disk size, links, ADS/xattrs, magic bytes, BLAKE3)
+    File(FileCmd),
     /// Manage the metadata cache
     Cache(CacheCmd),
     /// Search files and directories by name/path pattern
@@ -268,6 +270,23 @@ pub struct InfoCmd {
 }
 
 #[derive(Args, Debug)]
+pub struct FileCmd {
+    /// File path to inspect
+    pub path: PathBuf,
+    /// Always compute BLAKE3 hash regardless of file size
+    #[arg(long, conflicts_with = "no_hash")]
+    pub hash: bool,
+    /// Skip BLAKE3 hash computation
+    #[arg(long)]
+    pub no_hash: bool,
+    /// Skip elevated raw NTFS $MFT record lookup on Windows
+    #[arg(long)]
+    pub no_mft: bool,
+    #[command(flatten)]
+    pub out: OutputArgs,
+}
+
+#[derive(Args, Debug)]
 pub struct CacheCmd {
     #[command(subcommand)]
     pub cmd: CacheSub,
@@ -413,6 +432,8 @@ pub fn preprocess_args(args: Vec<String>) -> Vec<String> {
         "explore",
         "tui",
         "info",
+        "file",
+        "inspect",
         "cache",
         "search",
         "cleanup",
@@ -427,6 +448,7 @@ pub fn preprocess_args(args: Vec<String>) -> Vec<String> {
             "ext" => "extensions",
             "dupes" => "duplicates",
             "tui" => "explore",
+            "inspect" => "file",
             other => other,
         };
         let mut out = vec![prog, cmd.to_string()];

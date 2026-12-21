@@ -2,7 +2,7 @@ use clap::{CommandFactory, Parser};
 use diskx::cli::*;
 use diskx::format::{human_size, now_unix, Palette};
 use diskx::model::*;
-use diskx::{analysis, cache, format, mcp, output, prompt, report, scan, tui, util};
+use diskx::{analysis, cache, format, inspect, mcp, output, prompt, report, scan, tui, util};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -36,6 +36,7 @@ fn run(cli: Cli) -> Result<(), String> {
         Cmd::Tree(c) => cmd_tree(c),
         Cmd::Explore(c) => cmd_explore(c),
         Cmd::Info(c) => cmd_info(c),
+        Cmd::File(c) => cmd_file(c),
         Cmd::Cache(c) => cmd_cache(c),
         Cmd::Search(c) => cmd_search(c),
         Cmd::Cleanup(c) => cmd_cleanup(c),
@@ -105,6 +106,25 @@ fn export_csv_if(res: &ScanResult, out: &OutputArgs) -> Result<bool, String> {
 
 fn cmd_scan(c: ScanCmd) -> Result<(), String> {
     let pal = Palette::new(c.out.color.into());
+    // If the user ran `diskx <filename>` (a single file or symlink rather than a directory),
+    // automatically run deep single-file inspection instead of failing.
+    if c.scan.volume.is_none() {
+        if let Some(ref p) = c.scan.path {
+            let norm = scan::normalize_path(p);
+            if let Ok(meta) = std::fs::symlink_metadata(&norm) {
+                if !meta.file_type().is_dir() {
+                    let report = inspect::inspect_file(&norm, &inspect::InspectOptions::default())
+                        .map_err(|e| e.to_string())?;
+                    if c.out.json || c.out.yaml {
+                        let v = inspect::file_report_json(&report);
+                        return emit_structured(&v, &c.out);
+                    }
+                    inspect::print_file_report(&report, &pal);
+                    return Ok(());
+                }
+            }
+        }
+    }
     let res = do_scan(&c.scan)?;
     let csv_stdout = export_csv_if(&res, &c.out)?;
     let filter = c.scan.file_filter();
@@ -413,6 +433,28 @@ fn cmd_prompt(c: PromptCmd) -> Result<(), String> {
 fn cmd_completions(c: CompletionsCmd) -> Result<(), String> {
     let mut cmd = Cli::command();
     clap_complete::generate(c.shell, &mut cmd, "diskx", &mut std::io::stdout());
+    Ok(())
+}
+
+fn cmd_file(c: FileCmd) -> Result<(), String> {
+    let pal = Palette::new(c.out.color.into());
+    let hash = if c.hash {
+        inspect::HashMode::Always
+    } else if c.no_hash {
+        inspect::HashMode::Never
+    } else {
+        inspect::HashMode::Auto
+    };
+    let opts = inspect::InspectOptions {
+        hash,
+        use_mft: !c.no_mft,
+    };
+    let report = inspect::inspect_file(&c.path, &opts).map_err(|e| e.to_string())?;
+    if c.out.json || c.out.yaml {
+        let v = inspect::file_report_json(&report);
+        return emit_structured(&v, &c.out);
+    }
+    inspect::print_file_report(&report, &pal);
     Ok(())
 }
 
