@@ -675,12 +675,17 @@
             /* wire */
             .ag {
                 display: grid;
-                grid-template-columns: 1.2fr 1fr;
-                gap: 36px;
-                margin-top: 54px;
-                align-items: start;
+                grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+                gap: 24px;
+                margin-top: 40px;
+                align-items: stretch;
             }
-            @media (max-width: 1000px) {
+            .ag > *,
+            .term,
+            .cb {
+                min-width: 0;
+            }
+            @media (max-width: 900px) {
                 .ag {
                     grid-template-columns: 1fr;
                 }
@@ -690,6 +695,69 @@
                 background: var(--ink);
                 color: #cfe0f2;
                 border: 2px solid var(--ink);
+                overflow-x: auto;
+            }
+            .ag-card {
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                min-width: 0;
+            }
+            .ag-card .cb,
+            .ag-card .term {
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+            }
+            .ag-card h3 {
+                font-size: 13px;
+                text-transform: uppercase;
+                letter-spacing: 0.1em;
+                color: var(--mu);
+                margin: 0;
+            }
+            .tg {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 18px;
+                margin-top: 32px;
+            }
+            @media (max-width: 900px) {
+                .tg {
+                    grid-template-columns: 1fr;
+                }
+            }
+            .tg-box {
+                border: 1px solid var(--rl);
+                padding: 20px;
+                background: rgba(255, 255, 255, 0.02);
+            }
+            .tg-box h4 {
+                font-size: 12px;
+                text-transform: uppercase;
+                letter-spacing: 0.12em;
+                color: var(--mu);
+                margin: 0 0 14px;
+            }
+            .tg-chips {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+            .tg-chips code {
+                font-size: 13px;
+                font-weight: 700;
+                padding: 5px 10px;
+                border: 1px solid var(--rl);
+                background: var(--ink);
+                color: #e6edf3;
+            }
+            .tg-box p {
+                margin: 14px 0 0;
+                font-size: 13.5px;
+                line-height: 1.5;
+                color: var(--mu);
             }
             .dk .term,
             .dk .cb {
@@ -747,24 +815,36 @@
                 right: 9px;
             }
             .tl {
-                margin-top: 22px;
+                margin-top: 32px;
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                column-gap: 40px;
                 border-top: 2px solid var(--tx);
+            }
+            @media (max-width: 780px) {
+                .tl {
+                    grid-template-columns: 1fr;
+                }
             }
             .tl div {
                 display: flex;
                 gap: 14px;
-                padding: 8px 0;
+                padding: 10px 0;
                 border-bottom: 1px solid var(--rl);
                 font-size: 14px;
                 color: var(--mu);
             }
             .tl code {
-                width: 92px;
+                width: 96px;
                 flex: none;
                 color: var(--tx);
                 background: none !important;
                 padding: 0 !important;
                 font-weight: 700;
+            }
+            p.lead code,
+            p.note code {
+                white-space: nowrap;
             }
             /* generic */
             .spec {
@@ -879,8 +959,9 @@
                 border-bottom: 1px solid var(--rl);
             }
             .big {
-                font: 800 clamp(72px, 13vw, 200px)/0.82 var(--sans);
-                letter-spacing: -0.08em;
+                font: 800 clamp(52px, 8.2vw, 132px)/0.92 var(--sans);
+                letter-spacing: -0.06em;
+                white-space: nowrap;
             }
             .nums p {
                 color: var(--mu);
@@ -2145,22 +2226,17 @@
                         MCP clients.
                     </p>
                     <div class="ag">
-                        <div class="term" id="wire">
-                            <div class="th">
-                                diskx mcp — abbreviated transcript
-                            </div>
-                            <pre><span class="wl"><span class="c1">→</span> {"jsonrpc":"2.0","id":1,"method":"initialize",…}</span><span class="wl"><span class="c2">←</span> {"jsonrpc":"2.0","id":1,"result":{…}}</span><span class="wl"><span class="c1">→</span> {"jsonrpc":"2.0","id":2,"method":"tools/list"}</span><span class="wl"><span class="c2">←</span> scan search largest folders extensions duplicates empty insights cleanup file git diff snapshot session</span><span class="wl"><span class="c1">→</span> {"method":"tools/call","params":{"name":"git",…}}</span><span class="wl"><span class="c2">←</span> diskx/v1 JSON text <span class="mu">(session_cache hit · tracked vs ignored)</span></span></pre>
-                        </div>
-                        <div>
+                        <div class="ag-card">
                             <h3>Add it to your client</h3>
-                            <div class="cb" style="margin-top: 12px">
-                                <pre>
-{
+                            <div class="cb">
+                                <pre>{
   "mcpServers": {
-    "diskx": { "command": "diskx", "args": ["mcp"] }
+    "diskx": {
+      "command": "diskx",
+      "args": ["mcp"]
+    }
   }
-}</pre
-                                >
+}</pre>
                                 <button
                                     class="cp"
                                     data-c='{"mcpServers":{"diskx":{"command":"diskx","args":["mcp"]}}}'
@@ -2168,22 +2244,55 @@
                                     Copy
                                 </button>
                             </div>
-                            <div class="tl" id="tl"></div>
-                            <p class="note">
-                                Tools accept
-                                <code>path</code>/<code>volume</code>,
-                                <code>top</code>, <code>sort</code>, filters,
-                                and age/size limits.
-                                <code>diskx prompt</code> prints a
-                                ready-to-paste agent guide;
-                                <a
-                                    href="https://github.com/hariharen9/Diskx/blob/main/AGENTS.md"
-                                    >AGENTS.md</a
-                                >
-                                covers coding agents.
-                            </p>
+                        </div>
+                        <div class="ag-card">
+                            <h3>Abbreviated JSON-RPC transcript</h3>
+                            <div class="term" id="wire">
+                                <div class="th">stdio · read-only by default</div>
+                                <pre><span class="wl"><span class="c1">→</span> tools/list</span><span class="wl"><span class="c2">←</span> 14 tools (scan, file, git, diff, …)</span><span class="wl"><span class="c1">→</span> tools/call <span class="mu">git</span></span><span class="wl"><span class="c2">←</span> diskx/v1 JSON <span class="mu">(session_cache hit)</span></span></pre>
+                            </div>
                         </div>
                     </div>
+                    <div class="tg" aria-label="Available MCP tools">
+                        <div class="tg-box">
+                            <h4>Explore · 6</h4>
+                            <div class="tg-chips">
+                                <code>scan</code>
+                                <code>folders</code>
+                                <code>largest</code>
+                                <code>extensions</code>
+                                <code>search</code>
+                                <code>empty</code>
+                            </div>
+                            <p>Orient fast, rank storage, and search by substring or glob.</p>
+                        </div>
+                        <div class="tg-box">
+                            <h4>Forensics · 4</h4>
+                            <div class="tg-chips">
+                                <code>file</code>
+                                <code>git</code>
+                                <code>diff</code>
+                                <code>duplicates</code>
+                            </div>
+                            <p>Single-file MFT/ADS/xattrs, tracked vs. ignored repos, auto diffs, BLAKE3 dupes.</p>
+                        </div>
+                        <div class="tg-box">
+                            <h4>Insights &amp; Cache · 4</h4>
+                            <div class="tg-chips">
+                                <code>insights</code>
+                                <code>cleanup</code>
+                                <code>snapshot</code>
+                                <code>session</code>
+                            </div>
+                            <p>Cloud/sparse flags, advisory candidates, rolling baselines, instant reuse.</p>
+                        </div>
+                    </div>
+                    <p class="note">
+                        Works with Claude Desktop, Cursor, VS Code, and OpenCode.
+                        Run <code>diskx mcp --guide</code> for setup,
+                        <code>diskx prompt --copy</code> for the agent guide, or read
+                        <a href="https://github.com/hariharen9/Diskx/blob/main/AGENTS.md">AGENTS.md</a>.
+                    </p>
                     <div class="rows" id="ar"></div>
                 </div>
             </div>
@@ -2847,9 +2956,12 @@
                 ["snapshot", "save, list, or delete .dxsnap snapshots"],
                 ["session", "inspect or clear in-memory MCP cache"],
             ];
-            $("#tl").innerHTML = T.map(
-                (t) => `<div><code>${t[0]}</code><span>${t[1]}</span></div>`,
-            ).join("");
+            const tlEl = $("#tl");
+            if (tlEl) {
+                tlEl.innerHTML = T.map(
+                    (t) => `<div><code>${t[0]}</code><span>${t[1]}</span></div>`,
+                ).join("");
+            }
             const F = [
                 [
                     "CLI-first",
