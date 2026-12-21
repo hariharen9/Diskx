@@ -1,31 +1,22 @@
 #!/usr/bin/env python3
-"""Update Scoop and WinGet manifests for a DiskX release.
+"""Update the Scoop manifest for a DiskX release.
 
 Usage:
-    python3 scripts/update_manifests.py --tag v0.3.0 --sums SHA256SUMS [--repo hariharen9/Diskx]
+    python3 scripts/update_manifests.py --tag v0.5.0 --sums SHA256SUMS [--repo hariharen9/Diskx]
 
-Reads the release's SHA256SUMS file, updates `bucket/diskx.json` and writes
-WinGet manifests under `packaging/winget/manifests/h/hariharen9/Diskx/<version>/`.
+Reads the release's SHA256SUMS file and updates `bucket/diskx.json`.
 Uses only the Python standard library.
 """
 
 import argparse
-import datetime
 import json
 import re
 import sys
 from pathlib import Path
 
-PACKAGE_IDENTIFIER = "hariharen9.Diskx"
-PUBLISHER = "hariharen9"
-AUTHOR = "Hariharen S S"
-MANIFEST_VERSION = "1.6.0"
 DESCRIPTION = (
     "High-performance filesystem intelligence CLI with NTFS MFT scanning and a portable fallback."
 )
-SHORT_DESCRIPTION = DESCRIPTION
-LONG_DESCRIPTION = """DiskX is a high-performance filesystem intelligence CLI. On Windows NTFS volumes (elevated) it reads the Master File Table ($MFT) directly for fast, accurate logical and allocated size analysis; elsewhere it uses a parallel portable scanner.
-Features a summary report, largest files, folder ranking, extension breakdown, duplicate detection, empty file/folder discovery, storage insights, directory tree, JSON/CSV output and an interactive TUI with a treemap."""
 
 
 def parse_sums(path: Path) -> dict:
@@ -71,80 +62,11 @@ def update_scoop(root: Path, version: str, tag: str, repo: str, sha: str) -> boo
     return write_if_changed(path, content)
 
 
-def update_winget(root: Path, version: str, tag: str, repo: str, sha: str, date: str) -> bool:
-    base = root / "packaging" / "winget" / "manifests" / "h" / "hariharen9" / "Diskx" / version
-    changed = False
-
-    version_yaml = f"""# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.{MANIFEST_VERSION}.schema.json
-PackageIdentifier: {PACKAGE_IDENTIFIER}
-PackageVersion: {version}
-DefaultLocale: en-US
-ManifestType: version
-ManifestVersion: {MANIFEST_VERSION}
-"""
-    installer_yaml = f"""# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.{MANIFEST_VERSION}.schema.json
-PackageIdentifier: {PACKAGE_IDENTIFIER}
-PackageVersion: {version}
-InstallerType: portable
-Commands:
-  - diskx
-ReleaseDate: {date}
-Installers:
-  - Architecture: x64
-    InstallerUrl: https://github.com/{repo}/releases/download/{tag}/diskx.exe
-    InstallerSha256: {sha.upper()}
-ManifestType: installer
-ManifestVersion: {MANIFEST_VERSION}
-"""
-    locale_yaml = f"""# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.{MANIFEST_VERSION}.schema.json
-PackageIdentifier: {PACKAGE_IDENTIFIER}
-PackageVersion: {version}
-PackageLocale: en-US
-Publisher: {PUBLISHER}
-PublisherUrl: https://github.com/{PUBLISHER}
-PublisherSupportUrl: https://github.com/{repo}/issues
-Author: {AUTHOR}
-PackageName: DiskX
-PackageUrl: https://github.com/{repo}
-License: MIT
-LicenseUrl: https://github.com/{repo}/blob/main/LICENSE
-Copyright: Copyright (c) 2026 {PUBLISHER}
-ShortDescription: {SHORT_DESCRIPTION}
-Description: |-
-"""
-    for line in LONG_DESCRIPTION.splitlines():
-        locale_yaml += f"  {line}\n"
-    locale_yaml += f"""Moniker: diskx
-Tags:
-  - disk-analyzer
-  - disk-usage
-  - ntfs
-  - mft
-  - cli
-  - tui
-ReleaseNotesUrl: https://github.com/{repo}/releases/tag/{tag}
-ManifestType: defaultLocale
-ManifestVersion: {MANIFEST_VERSION}
-"""
-
-    changed |= write_if_changed(base / f"{PACKAGE_IDENTIFIER}.yaml", version_yaml)
-    changed |= write_if_changed(base / f"{PACKAGE_IDENTIFIER}.installer.yaml", installer_yaml)
-    changed |= write_if_changed(
-        base / f"{PACKAGE_IDENTIFIER}.locale.en-US.yaml", locale_yaml
-    )
-    return changed
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Update DiskX Scoop/WinGet manifests")
-    parser.add_argument("--tag", required=True, help="Release tag, e.g. v0.3.0")
+    parser = argparse.ArgumentParser(description="Update DiskX Scoop manifest")
+    parser.add_argument("--tag", required=True, help="Release tag, e.g. v0.5.0")
     parser.add_argument("--sums", required=True, help="Path to the release SHA256SUMS file")
     parser.add_argument("--repo", default="hariharen9/Diskx", help="GitHub repo (owner/name)")
-    parser.add_argument(
-        "--date",
-        default=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"),
-        help="Release date (YYYY-MM-DD), defaults to today's UTC date",
-    )
     parser.add_argument("--root", default=".", help="Repository root directory")
     args = parser.parse_args()
 
@@ -159,11 +81,7 @@ def main() -> int:
         return 1
     root = Path(args.root).resolve()
     changed_scoop = update_scoop(root, version, args.tag, args.repo, sha)
-    changed_winget = update_winget(root, version, args.tag, args.repo, sha, args.date)
-    print(
-        f"manifests for {args.tag}: scoop={'updated' if changed_scoop else 'unchanged'}, "
-        f"winget={'updated' if changed_winget else 'unchanged'}"
-    )
+    print(f"manifest for {args.tag}: scoop={'updated' if changed_scoop else 'unchanged'}")
     return 0
 
 

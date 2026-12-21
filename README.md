@@ -113,22 +113,6 @@ scoop install diskx
 
 Updates are picked up from GitHub Releases via `checkver` / `autoupdate`.
 
-### WinGet (Windows)
-
-WinGet manifests live in `packaging/winget/manifests/h/hariharen9/Diskx/<version>/` (version, installer and default-locale YAML files):
-
-```powershell
-# Install from the local manifest files in this repository.
-# Local manifests must be enabled once (as administrator):
-#   winget settings --enable LocalManifestFiles
-winget install -m packaging\winget\manifests\h\hariharen9\Diskx\0.4.0
-
-# Or, once the manifest is accepted into the community repository:
-winget install hariharen9.Diskx
-```
-
-The manifests use the WinGet portable installer schema and validate with `winget validate --manifest <dir>`. To submit them to the community repository, run `wingetcreate submit packaging\winget\manifests\h\hariharen9\Diskx\0.4.0`.
-
 ### Cargo (crates.io / from source)
 
 ```sh
@@ -139,7 +123,7 @@ cargo build --release        # build only: target/release/diskx(.exe)
 
 Windows local checkout: `.\install.ps1` copies `target\release\diskx.exe` to `%USERPROFILE%\.local\bin`. macOS/Linux local checkout: `sh ./install.sh` (or `cargo install --path .`).
 
-After installing, `diskx` works from any directory in any new terminal. Uninstall with `.\install.ps1 -Uninstall`, `install.sh --uninstall`, `scoop uninstall diskx`, `winget uninstall hariharen9.Diskx`, or `cargo uninstall diskx`.
+After installing, `diskx` works from any directory in any new terminal. Uninstall with `.\install.ps1 -Uninstall`, `install.sh --uninstall`, `scoop uninstall diskx`, or `cargo uninstall diskx`.
 
 DiskX ships as a single native executable per platform, so `pip install`, `uv tool install` and `npm install -g` do not apply directly — those install Python/Node packages. Only use them if someone publishes a wrapper package that downloads these binaries; the native installers above are the right fit.
 
@@ -534,8 +518,7 @@ install.ps1          Windows installer (local build or GitHub Releases, SHA-256 
 install.sh           macOS / Linux installer (GitHub Releases, SHA-256 verified)
 AGENTS.md            Instructions for AI coding agents using DiskX
 bucket/diskx.json    Scoop bucket manifest
-packaging/winget/    WinGet manifests (per version)
-scripts/update_manifests.py  Release automation: updates Scoop/WinGet manifests from SHA256SUMS
+scripts/update_manifests.py  Release automation: updates Scoop manifest from SHA256SUMS
 
 .github/
 ├── workflows/ci.yml       CI: fmt, clippy (-D warnings) + tests/build on Windows, Linux, macOS

@@ -128,7 +128,7 @@ jobs:
           echo "::warning::CARGO_REGISTRY_TOKEN secret is not configured; skipping crates.io publish."
 
   update-manifests:
-    name: Update Scoop and WinGet manifests
+    name: Update Scoop manifest
     needs: publish
     runs-on: ubuntu-latest
     permissions:
@@ -144,17 +144,17 @@ jobs:
           curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/SHA256SUMS" -o dist/SHA256SUMS
           cat dist/SHA256SUMS
 
-      - name: Update Scoop and WinGet manifests
+      - name: Update Scoop manifest
         run: python3 scripts/update_manifests.py --tag "${GITHUB_REF_NAME}" --sums dist/SHA256SUMS --repo "${GITHUB_REPOSITORY}"
 
       - name: Commit and push manifest updates
         run: |
           if git diff --quiet && [ -z "$(git status --porcelain)" ]; then
-            echo "Manifests are already up to date."
+            echo "Manifest is already up to date."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add bucket packaging/winget
-          git commit -m "chore: update Scoop and WinGet manifests for ${GITHUB_REF_NAME}"
+          git add bucket
+          git commit -m "chore: update Scoop manifest for ${GITHUB_REF_NAME}"
           git push origin HEAD:main
