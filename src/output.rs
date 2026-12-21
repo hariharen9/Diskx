@@ -1940,3 +1940,145 @@ pub fn print_cleanup(res: &ScanResult, pal: &Palette, rep: &CleanupReport) {
     );
     println!();
 }
+
+// ---------------------------------------------------------------------------
+// Tree JSON
+// ---------------------------------------------------------------------------
+
+fn build_tree_node(
+    res: &ScanResult,
+    idx: u32,
+    depth: usize,
+    max_depth: usize,
+    top: usize,
+) -> Value {
+    let e = &res.entries[idx as usize];
+    let total = res.total_logical().max(1);
+    if !e.is_dir() {
+        return json!({
+            "name": res.name(idx),
+            "path": res.rel_path(idx),
+            "type": "file",
+            "logical_bytes": e.logical,
+            "allocated_bytes": e.allocated,
+            "percent_of_total": round2(pct(e.logical, total)),
+        });
+    }
+    let mut node = json!({
+        "name": res.name(idx),
+        "path": res.rel_path(idx),
+        "type": "dir",
+        "logical_bytes": e.sub_logical,
+        "allocated_bytes": e.sub_allocated,
+        "files": e.sub_files,
+        "directories": e.sub_dirs.saturating_sub(1),
+        "percent_of_total": round2(pct(e.sub_logical, total)),
+    });
+    if depth < max_depth {
+        let mut kids = res.children(idx);
+        kids.sort_by(|&a, &b| {
+            let ea = &res.entries[a as usize];
+            let eb = &res.entries[b as usize];
+            let sa = if ea.is_dir() {
+                ea.sub_logical
+            } else {
+                ea.logical
+            };
+            let sb = if eb.is_dir() {
+                eb.sub_logical
+            } else {
+                eb.logical
+            };
+            sb.cmp(&sa)
+                .then_with(|| res.name(a).to_lowercase().cmp(&res.name(b).to_lowercase()))
+        });
+        let total_children = kids.len();
+        let shown: Vec<Value> = kids
+            .into_iter()
+            .take(top)
+            .map(|c| build_tree_node(res, c, depth + 1, max_depth, top))
+            .collect();
+        node["children"] = Value::Array(shown);
+        if total_children > top {
+            node["omitted_children"] = json!(total_children - top);
+        }
+    }
+    node
+}
+
+/// Machine-readable representation of `diskx tree`.
+pub fn tree_json(res: &ScanResult, max_depth: usize, top: usize) -> Value {
+    json!({
+        "schema": SCHEMA,
+        "command": "tree",
+        "meta": meta_json(res),
+        "depth": max_depth,
+        "top_per_dir": top,
+        "root": build_tree_node(res, 0, 0, max_depth, top),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Token-efficient compact mode (shared by CLI --compact and MCP)
+// ---------------------------------------------------------------------------
+
+/// Strip verbose/redundant fields from a JSON payload to reduce LLM token usage
+/// while preserving all essential paths, sizes, counts, and warnings.
+pub fn compact_json(v: &mut Value) {
+    match v {
+        Value::Object(map) => {
+            map.remove("absolute_path");
+            map.remove("magic_hex");
+            map.remove("filter");
+            if let Some(Value::Object(m)) = map.get_mut("meta") {
+                m.remove("engine_label");
+                if m.get("cache")
+                    .and_then(|c| c.get("used"))
+                    .and_then(|x| x.as_bool())
+                    == Some(false)
+                {
+                    m.remove("cache");
+                }
+                if m.get("excludes")
+                    .and_then(|x| x.as_array())
+                    .is_some_and(|a| a.is_empty())
+                {
+                    m.remove("excludes");
+                }
+                if m.get("warnings")
+                    .and_then(|x| x.as_array())
+                    .is_some_and(|a| a.is_empty())
+                {
+                    m.remove("warnings");
+                }
+            }
+            // Drop empty/null `filters` block completely.
+            let drop_filters = match map.get("filters") {
+                Some(Value::Object(fm)) => fm.values().all(|val| match val {
+                    Value::Null => true,
+                    Value::Array(a) => a.is_empty(),
+                    _ => false,
+                }),
+                _ => false,
+            };
+            if drop_filters {
+                map.remove("filters");
+            } else if let Some(Value::Object(fm)) = map.get_mut("filters") {
+                fm.retain(|_, val| match val {
+                    Value::Null => false,
+                    Value::Array(a) => !a.is_empty(),
+                    _ => true,
+                });
+            }
+            for val in map.values_mut() {
+                compact_json(val);
+            }
+        }
+        Value::Array(arr) => {
+            for val in arr.iter_mut() {
+                compact_json(val);
+            }
+        }
+        _ => {}
+    }
+}

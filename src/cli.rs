@@ -170,6 +170,9 @@ pub struct OutputArgs {
     /// Print machine-readable YAML to stdout
     #[arg(long, conflicts_with = "json")]
     pub yaml: bool,
+    /// Omit verbose/redundant fields from JSON/YAML output to save tokens
+    #[arg(long)]
+    pub compact: bool,
     /// Write a full entry-level CSV export to FILE ("-" for stdout)
     #[arg(long, value_name = "FILE")]
     pub csv: Option<String>,

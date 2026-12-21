@@ -90,7 +90,15 @@ fn print_json(v: &Value) -> Result<(), String> {
 }
 
 fn emit_structured(v: &Value, out: &OutputArgs) -> Result<(), String> {
-    if out.json {
+    if out.compact {
+        let mut c = v.clone();
+        output::compact_json(&mut c);
+        if out.json {
+            print_json(&c)
+        } else {
+            output::print_yaml(&c)
+        }
+    } else if out.json {
         print_json(v)
     } else {
         output::print_yaml(v)
@@ -268,10 +276,11 @@ fn cmd_tree(c: TreeCmd) -> Result<(), String> {
     let res = do_scan(&c.scan)?;
     let csv_stdout = export_csv_if(&res, &c.out)?;
     if c.out.json || c.out.yaml {
-        return Err(
-            "tree does not support --json/--yaml; use `diskx folders --json` or `diskx --json`"
-                .into(),
-        );
+        if csv_stdout {
+            return Err("cannot write both structured output and --csv - to stdout".into());
+        }
+        let v = output::tree_json(&res, c.depth, c.scan.top.max(1));
+        return emit_structured(&v, &c.out);
     }
     if !csv_stdout {
         output::print_tree(&res, &pal, c.depth, c.scan.top.max(1));

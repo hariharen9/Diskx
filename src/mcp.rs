@@ -377,45 +377,6 @@ fn resolve_target_and_engine(
     Ok((target, is_volume, engine))
 }
 
-/// Remove verbose/redundant fields when `compact: true` to save LLM context tokens.
-fn compact_value(v: &mut Value) {
-    match v {
-        Value::Object(map) => {
-            map.remove("absolute_path");
-            map.remove("magic_hex");
-            if let Some(Value::Object(m)) = map.get_mut("meta") {
-                m.remove("engine_label");
-                if let Some(Value::Object(cache)) = m.get("cache") {
-                    if cache.get("used").and_then(|x| x.as_bool()) == Some(false) {
-                        m.remove("cache");
-                    }
-                }
-                if m.get("excludes")
-                    .and_then(|x| x.as_array())
-                    .is_some_and(|a| a.is_empty())
-                {
-                    m.remove("excludes");
-                }
-                if m.get("warnings")
-                    .and_then(|x| x.as_array())
-                    .is_some_and(|a| a.is_empty())
-                {
-                    m.remove("warnings");
-                }
-            }
-            for val in map.values_mut() {
-                compact_value(val);
-            }
-        }
-        Value::Array(arr) => {
-            for val in arr.iter_mut() {
-                compact_value(val);
-            }
-        }
-        _ => {}
-    }
-}
-
 fn attach_session_meta(v: &mut Value, hit: bool, age_secs: u64, cached_scans: usize) {
     if let Some(obj) = v.as_object_mut() {
         obj.insert(
@@ -721,7 +682,7 @@ fn call_tool(name: &str, args: &Value, session: &mut SessionCache) -> Result<Val
     };
 
     if compact {
-        compact_value(&mut payload);
+        crate::output::compact_json(&mut payload);
     }
 
     let text = to_text(&payload)?;

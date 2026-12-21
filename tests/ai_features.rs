@@ -533,3 +533,43 @@ fn mcp_session_cache_compact_and_guide() {
 
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn tree_json_yaml_compact_and_html_treemap() {
+    let base = fixture("tree_compact_html");
+    let p = base.to_string_lossy().to_string();
+
+    // tree --json
+    let tj = run_json(&["tree", &p, "--depth", "2", "--json", "--no-progress"]);
+    assert_eq!(tj["schema"], "diskx/v1");
+    assert_eq!(tj["command"], "tree");
+    assert_eq!(tj["root"]["type"], "dir");
+    assert!(tj["root"]["children"].as_array().unwrap().len() >= 2);
+
+    // tree --yaml
+    let ty = run(&["tree", &p, "--depth", "1", "--yaml", "--no-progress"]);
+    assert!(ty.status.success());
+    let ytext = String::from_utf8_lossy(&ty.stdout);
+    assert!(ytext.contains("command: tree"));
+
+    // scan --json --compact strips verbose/empty fields
+    let sc = run_json(&["scan", &p, "--json", "--compact", "--no-progress"]);
+    assert_eq!(sc["command"], "scan");
+    assert!(sc.get("filters").is_none());
+    assert!(sc.get("filter").is_none());
+    assert!(sc["meta"].get("engine_label").is_none());
+    assert!(sc["largest_files"][0].get("absolute_path").is_none());
+
+    // upgraded HTML report includes interactive treemap
+    let report = base.join("treemap.html");
+    let r = report.to_string_lossy().to_string();
+    let out = run(&["report", &p, "--no-progress", "--output", &r]);
+    assert!(out.status.success());
+    let html = fs::read_to_string(&report).unwrap();
+    assert!(html.contains("Interactive treemap"));
+    assert!(html.contains("tm-tile"));
+    assert!(html.contains("data-filter="));
+    assert!(html.contains("clearq"));
+
+    let _ = fs::remove_dir_all(&base);
+}
