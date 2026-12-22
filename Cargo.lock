@@ -313,7 +313,7 @@ dependencies = [
 
 [[package]]
 name = "diskx"
-version = "0.5.1"
+version = "1.0.0"
 dependencies = [
  "blake3",
  "clap",

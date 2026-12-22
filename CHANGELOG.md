@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-22
+
 ### Added
 
 - **Download-origin forensics** (`diskx origins`, MCP `origins` tool): reads Windows NTFS `:Zone.Identifier` ADS to rank download domains by bytes and list `HostUrl`/`ReferrerUrl`; gracefully reports `supported: false` on Unix.
