@@ -61,6 +61,34 @@ fn inspect_text_file_via_default_command_and_json() {
     assert!(text.contains("SHA-256"));
     assert!(text.contains("VirusTotal"));
     assert!(text.contains("https://www.virustotal.com/gui/file/"));
+    assert!(text.contains("Entropy"));
+    assert!(v["content"]["entropy"].as_f64().unwrap() > 0.0);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn inspect_peeks_renamed_safetensors_model_and_entropy() {
+    let dir = temp_dir("inspect_ai_model");
+    // Intentionally renamed to `.bin` to prove detection works by content, not extension.
+    let f = dir.join("mystery_blob.bin");
+    let hdr = br#"{"__metadata__":{"format":"pt"},"layer.weight":{"dtype":"BF16","shape":[2048,2048],"data_offsets":[0,8388608]}}"#;
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(&(hdr.len() as u64).to_le_bytes());
+    bytes.extend_from_slice(hdr);
+    bytes.extend_from_slice(&[0u8; 64]);
+    fs::write(&f, &bytes).unwrap();
+
+    let out = Command::new(bin()).arg(&f).arg("--json").output().unwrap();
+    assert!(out.status.success());
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["content"]["ai_model"]["format"], "Safetensors");
+    assert_eq!(v["content"]["ai_model"]["tensor_count"], 1);
+    assert_eq!(
+        v["content"]["ai_model"]["param_count_estimate"],
+        2048 * 2048
+    );
+    assert_eq!(v["content"]["ai_model"]["dtypes"]["BF16"], 1);
 
     let _ = fs::remove_dir_all(&dir);
 }

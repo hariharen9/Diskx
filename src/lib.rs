@@ -12,6 +12,7 @@ pub mod inspect;
 pub mod mcp;
 pub mod model;
 pub mod output;
+pub mod peek;
 pub mod prompt;
 pub mod reclaim;
 pub mod report;

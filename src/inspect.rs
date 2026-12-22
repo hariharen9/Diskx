@@ -68,6 +68,10 @@ pub struct ContentInfo {
     pub blake3: Option<String>,
     pub sha256: Option<String>,
     pub virustotal_url: Option<String>,
+    pub entropy: Option<f64>,
+    pub entropy_label: Option<String>,
+    pub binary: Option<crate::peek::BinaryInfo>,
+    pub ai_model: Option<crate::peek::AiModelInfo>,
     pub hash_skipped_reason: Option<String>,
 }
 
@@ -563,6 +567,19 @@ fn inspect_content(
     info.encoding = encoding;
     info.line_endings = line_endings;
     info.sample_lines = sample_lines;
+
+    if let Some((ent, lbl)) = crate::peek::shannon_entropy(&sample) {
+        info.entropy = Some(ent);
+        info.entropy_label = Some(lbl.to_string());
+    }
+    info.binary = crate::peek::peek_binary(&sample, info.entropy);
+    info.ai_model = crate::peek::peek_ai_model(&mut f, &sample, logical_bytes);
+    if let Some(ref m) = info.ai_model {
+        if info.category == "binary" || info.category == "unknown" {
+            info.detected_type = format!("{} model", m.format);
+            info.category = "ai-model".to_string();
+        }
+    }
 
     if !expected_exts.is_empty() {
         let actual_ext = extension_of(name).unwrap_or_default();
@@ -1316,6 +1333,34 @@ pub fn inspect_file(path: &Path, opts: &InspectOptions) -> Result<FileReport, Sc
 
 /// Convert a `FileReport` into `diskx/v1` JSON.
 pub fn file_report_json(r: &FileReport) -> Value {
+    let binary_json = r.content.binary.as_ref().map(|b| {
+        json!({
+            "format": b.format,
+            "arch": b.arch,
+            "kind": b.kind,
+            "subsystem": b.subsystem,
+            "section_count": b.section_count,
+            "compile_timestamp_unix": b.compile_timestamp_unix,
+            "compile_timestamp": b.compile_timestamp,
+            "high_entropy_warning": b.high_entropy_warning,
+        })
+    });
+    let ai_model_json = r.content.ai_model.as_ref().map(|m| {
+        json!({
+            "format": m.format,
+            "version": m.version,
+            "architecture": m.architecture,
+            "name": m.name,
+            "size_label": m.size_label,
+            "context_length": m.context_length,
+            "block_count": m.block_count,
+            "tensor_count": m.tensor_count,
+            "metadata_count": m.metadata_count,
+            "param_count_estimate": m.param_count_estimate,
+            "dtypes": m.dtypes,
+            "format_tag": m.format_tag,
+        })
+    });
     json!({
         "schema": crate::output::SCHEMA,
         "command": "file",
@@ -1373,6 +1418,10 @@ pub fn file_report_json(r: &FileReport) -> Value {
             "blake3": r.content.blake3,
             "sha256": r.content.sha256,
             "virustotal_url": r.content.virustotal_url,
+            "entropy": r.content.entropy,
+            "entropy_label": r.content.entropy_label,
+            "binary": binary_json,
+            "ai_model": ai_model_json,
             "hash_skipped_reason": r.content.hash_skipped_reason,
         },
         "streams": r.streams.iter().map(|s| json!({
@@ -1496,6 +1545,63 @@ pub fn print_file_report(r: &FileReport, pal: &Palette) {
     }
     if let Some(ref url) = r.content.virustotal_url {
         kv("VirusTotal", pal.cyan(url));
+    }
+    if let (Some(ent), Some(ref lbl)) = (r.content.entropy, &r.content.entropy_label) {
+        let ent_s = format!("{:.2} / 8.00  ·  {}", ent, lbl);
+        kv(
+            "Entropy",
+            if ent >= 7.5 {
+                pal.yellow(&ent_s)
+            } else {
+                ent_s
+            },
+        );
+    }
+    if let Some(ref b) = r.content.binary {
+        let mut parts = vec![b.format.clone(), b.arch.clone(), b.kind.clone()];
+        if let Some(ref ss) = b.subsystem {
+            parts.push(ss.clone());
+        }
+        if let Some(sc) = b.section_count {
+            parts.push(format!("{} sections", sc));
+        }
+        if let Some(ref ts) = b.compile_timestamp {
+            parts.push(format!("built {} UTC", ts));
+        }
+        if b.high_entropy_warning {
+            parts.push("high entropy (possibly packed/encrypted)".into());
+        }
+        kv("Executable", parts.join("  ·  "));
+    }
+    if let Some(ref m) = r.content.ai_model {
+        let mut parts = vec![m.format.clone()];
+        if let Some(v) = m.version {
+            parts.push(format!("v{}", v));
+        }
+        if let Some(ref arch) = m.architecture {
+            parts.push(arch.clone());
+        }
+        if let Some(ref nm) = m.name {
+            parts.push(nm.clone());
+        }
+        if let Some(p) = m.param_count_estimate {
+            parts.push(format!("~{} params", crate::peek::human_params(p)));
+        }
+        if let Some(tc) = m.tensor_count {
+            parts.push(format!("{} tensors", human_count(tc)));
+        }
+        if let Some(ctx) = m.context_length {
+            parts.push(format!("ctx {}", human_count(ctx)));
+        }
+        if !m.dtypes.is_empty() {
+            let dt: Vec<String> = m
+                .dtypes
+                .iter()
+                .map(|(k, v)| format!("{}:{}", k, v))
+                .collect();
+            parts.push(dt.join(", "));
+        }
+        kv("AI Model", pal.cyan(&parts.join("  ·  ")));
     }
 
     let est = if r.allocated_estimated {
