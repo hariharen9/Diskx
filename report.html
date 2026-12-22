@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DiskX Report — E:\Projects\Diskx</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;font:14px/1.5 ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#0d1117;color:#e6edf3}header{padding:28px 32px;background:linear-gradient(135deg,#0b2545 0%,#123b6d 55%,#0f6b5c 100%);border-bottom:1px solid #30363d}header h1{margin:0 0 4px;font-size:24px;letter-spacing:.2px}header .path{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:#a5d6ff;word-break:break-all}header .meta{margin-top:8px;color:#b8c7d9;font-size:12.5px}main{max-width:1180px;margin:0 auto;padding:24px 24px 48px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:12px;margin-bottom:22px}.card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px 16px}.card .label{color:#8b949e;font-size:11.5px;text-transform:uppercase;letter-spacing:.6px}.card .value{font-size:21px;font-weight:650;margin-top:4px;color:#58a6ff}.card.green .value{color:#3fb950}.card.amber .value{color:#e3b341}.badges{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}.badge{font-size:12px;padding:4px 10px;border-radius:999px;background:#161b22;border:1px solid #30363d;color:#c9d1d9}.badge.warn{border-color:#9e6a03;background:#1f1a0f;color:#e3b341}.pill{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;background:#21262d;border:1px solid #30363d;color:#c9d1d9;white-space:nowrap}.pill.green{border-color:#238636;background:#0f2419;color:#3fb950}.pill.warn{border-color:#9e6a03;background:#1f1a0f;color:#e3b341}.pill.blue{border-color:#1f6feb;background:#0d1f3a;color:#58a6ff}.reclaim-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:10px 0 12px}.reclaim-stat{background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px 12px}.reclaim-stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#8b949e}.reclaim-stat .v{font-size:18px;font-weight:650;margin-top:2px;color:#e6edf3}.reclaim-stat.accent .v{color:#3fb950}.reclaim-stat.amber .v{color:#e3b341}.actions{margin:10px 0 0;padding-left:18px;color:#c9d1d9;font-size:13px}.actions li{margin:4px 0}code.cmd{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;background:#0d1117;border:1px solid #30363d;border-radius:4px;padding:1px 6px;color:#79c0ff}section{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:16px 18px;margin-bottom:18px}section h2{margin:0 0 10px;font-size:16px;color:#79c0ff}section .sub{color:#8b949e;font-size:12.5px;margin:-4px 0 10px}.tm{position:relative;width:100%;height:320px;background:#0d1117;border:1px solid #30363d;border-radius:8px;overflow:hidden}.tm-tile{position:absolute;border:1px solid #0d1117;color:#fff;padding:6px 8px;margin:0;text-align:left;cursor:pointer;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start;gap:2px;font-family:inherit;transition:filter .12s ease,transform .12s ease}.tm-tile:hover,.tm-tile:focus-visible{filter:brightness(1.18);z-index:2;outline:2px solid #fff}.tm-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.55)}.tm-size{font-size:11px;opacity:.9;text-shadow:0 1px 2px rgba(0,0,0,.55)}.searchbar{display:flex;gap:8px;margin-bottom:14px}input#q{flex:1;padding:9px 12px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:13.5px}button#clearq{padding:0 14px;border-radius:8px;border:1px solid #30363d;background:#21262d;color:#c9d1d9;cursor:pointer}button#clearq:hover{background:#30363d}table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:#8b949e;font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.5px;padding:6px 8px;border-bottom:1px solid #30363d}td{padding:6px 8px;border-bottom:1px solid #21262d;vertical-align:top}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}td.path{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:#a5d6ff;word-break:break-all}tr:last-child td{border-bottom:none}.bar{display:inline-block;width:110px;height:8px;background:#21262d;border-radius:4px;overflow:hidden;vertical-align:middle;margin-right:6px}.bar span{display:block;height:100%;background:linear-gradient(90deg,#2f81f7,#3fb950)}.pct{color:#8b949e;font-size:12px}.note{color:#8b949e;font-size:12.5px}.warnbox{border-left:3px solid #d29922;padding:8px 12px;background:#1f1a0f;border-radius:4px;color:#e3b341;margin-top:10px;font-size:12.5px}footer{color:#6e7681;text-align:center;font-size:12px;margin-top:24px}@media (max-width:640px){header{padding:20px 18px}.tm{height:240px}.bar{width:64px}}</style>
+</head>
+<body>
+<header>
+<h1>DiskX Report</h1>
+<div class="path">E:\Projects\Diskx</div>
+<div class="meta">Engine: Portable · Scan time: 13 ms · Generated: 2026-12-22 15:29 UTC</div>
+</header>
+<main>
+<div class="cards">
+<div class="card "><div class="label">Total size (logical)</div><div class="value">5.62 GB</div></div>
+<div class="card green"><div class="label">Allocated (unique)</div><div class="value">5.67 GB</div></div>
+<div class="card "><div class="label">Files</div><div class="value">20,304</div></div>
+<div class="card "><div class="label">Directories</div><div class="value">2,292</div></div>
+<div class="card "><div class="label">Extensions</div><div class="value">35</div></div>
+<div class="card "><div class="label">Volume</div><div class="value">284.1 GB / 465.8 GB</div></div>
+</div>
+<div class="badges"><span class="badge warn">Allocated sizes estimated (cluster-rounded)</span></div>
+<section>
+<h2>Executive brief</h2>
+<p class="note"><span class="pill green">HEALTHY · 61.0% used · 181.6 GB free</span> 1 detected ecosystem item(s) · Git: 1 repo(s) (1.20 MB tracked, 5.62 GB ignored, 1.53 MB .git)</p>
+<table class="filterable"><thead><tr><th>Driver</th><th>Kind</th><th>Risk</th><th class="num">Size</th><th>Share</th></tr></thead><tbody>
+<tr><td class="path">target/</td><td>build_artifact</td><td><span class="pill green">regenerable</span></td><td class="num">5.62 GB</td><td><div class="bar"><span style="width:99.95%"></span></div><span class="pct">100.0%</span></td></tr>
+<tr><td class="path">.git/</td><td>git_metadata</td><td><span class="pill blue">review</span></td><td class="num">1.53 MB</td><td><div class="bar"><span style="width:0.03%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td class="path">src/</td><td>directory</td><td><span class="pill blue">review</span></td><td class="num">593.5 KB</td><td><div class="bar"><span style="width:0.01%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td class="path">tests/</td><td>directory</td><td><span class="pill blue">review</span></td><td class="num">189.7 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td class="path">assets/</td><td>directory</td><td><span class="pill blue">review</span></td><td class="num">180.6 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td class="path">index.html</td><td>code_text</td><td><span class="pill">user_data</span></td><td class="num">134.2 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td class="path">README.md</td><td>code_text</td><td><span class="pill">user_data</span></td><td class="num">38.27 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td class="path">Cargo.lock</td><td>code_text</td><td><span class="pill">user_data</span></td><td class="num">25.88 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+</tbody></table>
+<ul class="actions"><li>Inspect 1 detected ecosystem/AI cache item(s) via `diskx apps`</li><li>Review 5.62 GB in deduplicated regenerable caches/builds via `diskx cleanup`</li><li>Inspect 5.62 GB of gitignored build bloat across 1 repo(s) via `diskx git`</li><li>Run `diskx duplicates --min-size 1MB` to include redundant file copies in reclaim math</li><li>Drill into largest entry (5.62 GB) with `diskx folder &quot;target&quot;`</li></ul>
+</section>
+<section>
+<h2>Deduplicated reclaim breakdown</h2>
+<p class="sub">Every byte is counted at most once across ecosystem caches, generic temp/build dirs, and stale artifacts. Review-only files are excluded from truly reclaimable space.</p>
+<div class="reclaim-grid"><div class="reclaim-stat accent"><div class="k">Truly reclaimable</div><div class="v">5.62 GB</div></div><div class="reclaim-stat"><div class="k">Regenerable (2 items)</div><div class="v">5.62 GB</div></div><div class="reclaim-stat"><div class="k">Stale artifacts (0 items)</div><div class="v">0 B</div></div><div class="reclaim-stat amber"><div class="k">Review-only (0 items)</div><div class="v">0 B</div></div></div>
+<p class="note">Double-counting avoided: <strong>5.62 GB</strong> excluded from overlapping totals.</p>
+<table class="filterable"><thead><tr><th>Path</th><th>Kind</th><th>Risk</th><th class="num">Size</th><th>Suggested command</th></tr></thead><tbody>
+<tr><td class="path">target</td><td>cargo_target</td><td><span class="pill green">regenerable</span></td><td class="num">5.62 GB</td><td><code class="cmd">cargo clean</code></td></tr>
+<tr><td class="path">.git\logs</td><td>temp_cache</td><td><span class="pill green">regenerable</span></td><td class="num">16.71 KB</td><td><span class="note">—</span></td></tr>
+</tbody></table>
+</section>
+<section>
+<h2>Apps &amp; ecosystems</h2>
+<div class="badges"><span class="badge">dev_toolchain · 5.62 GB (1 item)</span></div>
+<table class="filterable"><thead><tr><th>Ecosystem</th><th>Category</th><th>Risk</th><th class="num">Size</th><th>Path</th><th>Safe native command</th></tr></thead><tbody>
+<tr><td><strong>Rust target/ build output</strong></td><td>dev_toolchain</td><td><span class="pill green">regenerable</span></td><td class="num">5.62 GB</td><td class="path">target</td><td><code class="cmd">cargo clean</code></td></tr>
+</tbody></table>
+</section>
+<section>
+<h2>Interactive treemap</h2>
+<p class="sub">Top-level items sized proportionally. Hover for details; click any tile to filter the tables below.</p>
+<div class="tm" role="region" aria-label="Proportional storage treemap"><button type="button" class="tm-tile" style="left:0.00%;top:0.00%;width:100.00%;height:95.00%;background:#1f6feb" data-filter="target" title="target (folder) — 5.62 GB logical · 5.66 GB allocated · 100.0%"><span class="tm-name">target</span><span class="tm-size">5.62 GB</span></button><button type="button" class="tm-tile" style="left:0.00%;top:95.00%;width:55.88%;height:5.00%;background:#238636" data-filter=".git" title=".git (folder) — 1.53 MB logical · 2.63 MB allocated · 0.0%"></button><button type="button" class="tm-tile" style="left:55.88%;top:95.00%;width:21.14%;height:5.00%;background:#8957e5" data-filter="src" title="src (folder) — 593.5 KB logical · 652.0 KB allocated · 0.0%"></button><button type="button" class="tm-tile" style="left:77.02%;top:95.00%;width:6.76%;height:5.00%;background:#d29922" data-filter="tests" title="tests (folder) — 189.7 KB logical · 220.0 KB allocated · 0.0%"></button><button type="button" class="tm-tile" style="left:83.78%;top:95.00%;width:6.43%;height:5.00%;background:#388bfd" data-filter="assets" title="assets (folder) — 180.6 KB logical · 184.0 KB allocated · 0.0%"></button><button type="button" class="tm-tile" style="left:90.21%;top:95.00%;width:4.78%;height:5.00%;background:#2ea043" data-filter="index.html" title="index.html (file) — 134.2 KB logical · 136.0 KB allocated · 0.0%"></button><button type="button" class="tm-tile" style="left:94.99%;top:95.00%;width:2.44%;height:2.79%;background:#a371f7" data-filter="README.md" title="README.md (file) — 38.27 KB logical · 40.00 KB allocated · 0.0%"></button><button type="button" class="tm-tile" style="left:97.43%;top:95.00%;width:1.65%;height:2.79%;background:#db6d28" data-filter="Cargo.lock" title="Cargo.lock (file) — 25.88 KB logical · 28.00 KB allocated · 0.0%"></button><button type="button" class="tm-tile" style="left:94.99%;top:97.79%;width:1.56%;height:1.13%;background:#1b7c83" data-filter=".github" title=".github (folder) — 9.87 KB logical · 32.00 KB allocated · 0.0%"></button><button type="button" class="tm-tile" style="left:94.99%;top:98.92%;width:1.56%;height:1.08%;background:#bf4b8a" data-filter="AGENTS.md" title="AGENTS.md (file) — 9.44 KB logical · 12.00 KB allocated · 0.0%"></button><button type="button" class="tm-tile" style="left:96.55%;top:97.79%;width:1.37%;height:1.19%;background:#6e7681" data-filter="install.ps1" title="install.ps1 (file) — 9.17 KB logical · 12.00 KB allocated · 0.0%"></button><button type="button" class="tm-tile" style="left:96.55%;top:98.99%;width:1.37%;height:1.01%;background:#1f6feb" data-filter="install.sh" title="install.sh (file) — 7.80 KB logical · 8.00 KB allocated · 0.0%"></button></div>
+</section>
+<div class="searchbar"><input id="q" type="search" placeholder="Filter tables by name or path…" autocomplete="off"><button id="clearq" type="button">Clear</button></div>
+<section>
+<h2>Largest directories</h2>
+<table class="filterable"><thead><tr><th>Directory</th><th class="num">Size</th><th>Share</th><th class="num">Files</th></tr></thead><tbody>
+<tr><td class="path">target</td><td class="num">5.62 GB</td><td><div class="bar"><span style="width:99.95%"></span></div><span class="pct">100.0%</span></td><td class="num">19,836</td></tr>
+<tr><td class="path">.git</td><td class="num">1.53 MB</td><td><div class="bar"><span style="width:0.03%"></span></div><span class="pct">0.0%</span></td><td class="num">402</td></tr>
+<tr><td class="path">src</td><td class="num">593.5 KB</td><td><div class="bar"><span style="width:0.01%"></span></div><span class="pct">0.0%</span></td><td class="num">27</td></tr>
+<tr><td class="path">tests</td><td class="num">189.7 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td><td class="num">14</td></tr>
+<tr><td class="path">assets</td><td class="num">180.6 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td><td class="num">1</td></tr>
+<tr><td class="path">.github</td><td class="num">9.87 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td><td class="num">7</td></tr>
+<tr><td class="path">scripts</td><td class="num">3.23 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td><td class="num">1</td></tr>
+<tr><td class="path">bucket</td><td class="num">936 B</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td><td class="num">1</td></tr>
+</tbody></table>
+</section>
+<section>
+<h2>Largest files</h2>
+<table class="filterable"><thead><tr><th>Path</th><th class="num">Size</th><th class="num">Allocated</th><th>Modified (UTC)</th></tr></thead><tbody>
+<tr><td class="path">target\debug\deps\libdiskx-faa6ddeae465152a.rlib</td><td class="num">63.95 MB</td><td class="num">63.96 MB</td><td>2026-12-22 14:58</td></tr>
+<tr><td class="path">target\debug\libdiskx.rlib</td><td class="num">63.87 MB</td><td class="num">63.87 MB</td><td>2026-12-22 14:53</td></tr>
+<tr><td class="path">target\debug\deps\libdiskx-c1319415409ffc06.rlib</td><td class="num">58.29 MB</td><td class="num">58.29 MB</td><td>2026-12-21 16:07</td></tr>
+<tr><td class="path">target\debug\deps\libdiskx-5a62e02094cbc9ee.rlib</td><td class="num">57.59 MB</td><td class="num">57.60 MB</td><td>2026-12-21 16:04</td></tr>
+<tr><td class="path">target\debug\deps\diskx.pdb</td><td class="num">45.76 MB</td><td class="num">45.76 MB</td><td>2026-12-22 14:58</td></tr>
+<tr><td class="path">target\debug\diskx.pdb</td><td class="num">45.76 MB</td><td class="num">45.76 MB</td><td>2026-12-22 14:58</td></tr>
+<tr><td class="path">target\debug\deps\libdiskx-404c61ee936b15d7.rlib</td><td class="num">44.20 MB</td><td class="num">44.20 MB</td><td>2026-12-20 14:31</td></tr>
+<tr><td class="path">target\debug\deps\libdiskx-34240763910ddf10.rlib</td><td class="num">37.59 MB</td><td class="num">37.59 MB</td><td>2026-12-20 13:09</td></tr>
+<tr><td class="path">target\debug\deps\libdiskx-553fe0bc06d486d8.rlib</td><td class="num">37.57 MB</td><td class="num">37.57 MB</td><td>2026-12-20 14:05</td></tr>
+<tr><td class="path">target\debug\deps\libdiskx-2d9ce106c4e83b1e.rlib</td><td class="num">37.36 MB</td><td class="num">37.36 MB</td><td>2026-12-20 11:43</td></tr>
+<tr><td class="path">target\debug\deps\libdiskx-00ed0a6773b0f2b9.rlib</td><td class="num">37.34 MB</td><td class="num">37.34 MB</td><td>2026-12-20 11:47</td></tr>
+<tr><td class="path">target\debug\deps\libdarling_core-d402647fec32cf8c.rlib</td><td class="num">31.77 MB</td><td class="num">31.77 MB</td><td>2026-12-20 11:41</td></tr>
+<tr><td class="path">target\debug\deps\libsyn-707fb052f488f14e.rlib</td><td class="num">31.49 MB</td><td class="num">31.50 MB</td><td>2026-12-20 11:41</td></tr>
+<tr><td class="path">target\debug\deps\cache_roundtrip-ca0ba4556ec04ef9.pdb</td><td class="num">27.54 MB</td><td class="num">27.54 MB</td><td>2026-12-22 12:08</td></tr>
+<tr><td class="path">target\debug\deps\synthetic_mft-8b8b89a3151c53e3.pdb</td><td class="num">27.37 MB</td><td class="num">27.37 MB</td><td>2026-12-22 12:08</td></tr>
+<tr><td class="path">target\debug\deps\mft_parse-27fceef2323c8d71.pdb</td><td class="num">27.19 MB</td><td class="num">27.19 MB</td><td>2026-12-22 12:08</td></tr>
+<tr><td class="path">target\debug\incremental\diskx-1ifhalz7d6dnu\s-hpbjj5h0h2-117hbtb-5ivvllsbxuemcf53yoxg7nd5g\dep-graph.bin</td><td class="num">26.54 MB</td><td class="num">26.54 MB</td><td>2026-12-22 14:58</td></tr>
+<tr><td class="path">target\debug\incremental\diskx-1ifhalz7d6dnu\s-hpbje8h1wf-0rufb2h-1axtravbz4w7nb246wbdtxp9f\dep-graph.bin</td><td class="num">26.40 MB</td><td class="num">26.40 MB</td><td>2026-12-22 14:53</td></tr>
+<tr><td class="path">target\debug\deps\cli-27153aa0cc2d9125.pdb</td><td class="num">26.20 MB</td><td class="num">26.20 MB</td><td>2026-12-22 12:08</td></tr>
+<tr><td class="path">target\debug\deps\cache_roundtrip-36c1ce62513928b0.pdb</td><td class="num">25.95 MB</td><td class="num">25.95 MB</td><td>2026-12-21 15:10</td></tr>
+<tr><td class="path">target\debug\deps\synthetic_mft-9d1d1b87f0ef7436.pdb</td><td class="num">25.78 MB</td><td class="num">25.78 MB</td><td>2026-12-21 15:10</td></tr>
+<tr><td class="path">target\debug\deps\diskx-3ccf5748816bd632.pdb</td><td class="num">25.64 MB</td><td class="num">25.64 MB</td><td>2026-12-22 12:08</td></tr>
+<tr><td class="path">target\debug\deps\mft_parse-51a89496f4df5b30.pdb</td><td class="num">25.61 MB</td><td class="num">25.61 MB</td><td>2026-12-21 15:10</td></tr>
+<tr><td class="path">target\debug\deps\diskx-ef0ba3d269af9398.pdb</td><td class="num">25.47 MB</td><td class="num">25.47 MB</td><td>2026-12-21 15:10</td></tr>
+<tr><td class="path">target\debug\deps\libclap_builder-7ca258a8f6c1d238.rlib</td><td class="num">25.39 MB</td><td class="num">25.39 MB</td><td>2026-12-20 11:02</td></tr>
+<tr><td class="path">target\debug\deps\diskx-a1ea494ee4600f92.pdb</td><td class="num">24.80 MB</td><td class="num">24.80 MB</td><td>2026-12-20 11:43</td></tr>
+<tr><td class="path">target\debug\deps\cli-d614c83e97e9464d.pdb</td><td class="num">24.62 MB</td><td class="num">24.62 MB</td><td>2026-12-21 15:10</td></tr>
+<tr><td class="path">target\debug\incremental\diskx-271wxsw06m409\s-hpahkneq16-0vn9khl-0wgp7asynvqtyf7ie20r1lyas\dep-graph.bin</td><td class="num">23.98 MB</td><td class="num">23.98 MB</td><td>2026-12-21 16:01</td></tr>
+<tr><td class="path">target\debug\incremental\diskx-3qjaooqll75fm\s-hpahqhf99t-0klkz2c-49vak2qii9j2gj3d36d7cwkyj\dep-graph.bin</td><td class="num">23.97 MB</td><td class="num">23.97 MB</td><td>2026-12-21 16:07</td></tr>
+<tr><td class="path">target\debug\deps\cache_roundtrip-7ac57d3e7d14504f.pdb</td><td class="num">23.93 MB</td><td class="num">23.93 MB</td><td>2026-12-20 11:43</td></tr>
+</tbody></table>
+</section>
+<section>
+<h2>Extensions</h2>
+<table class="filterable"><thead><tr><th>Extension</th><th class="num">Files</th><th class="num">Size</th><th>Share</th></tr></thead><tbody>
+<tr><td>.bin</td><td class="num">1,398</td><td class="num">1.69 GB</td><td><div class="bar"><span style="width:30.15%"></span></div><span class="pct">30.2%</span></td></tr>
+<tr><td>.pdb</td><td class="num">235</td><td class="num">1.50 GB</td><td><div class="bar"><span style="width:26.71%"></span></div><span class="pct">26.7%</span></td></tr>
+<tr><td>.rlib</td><td class="num">259</td><td class="num">943.7 MB</td><td><div class="bar"><span style="width:16.40%"></span></div><span class="pct">16.4%</span></td></tr>
+<tr><td>.o</td><td class="num">11,294</td><td class="num">931.1 MB</td><td><div class="bar"><span style="width:16.18%"></span></div><span class="pct">16.2%</span></td></tr>
+<tr><td>.rmeta</td><td class="num">776</td><td class="num">403.1 MB</td><td><div class="bar"><span style="width:7.00%"></span></div><span class="pct">7.0%</span></td></tr>
+<tr><td>.exe</td><td class="num">209</td><td class="num">154.5 MB</td><td><div class="bar"><span style="width:2.68%"></span></div><span class="pct">2.7%</span></td></tr>
+<tr><td>.dll</td><td class="num">26</td><td class="num">42.47 MB</td><td><div class="bar"><span style="width:0.74%"></span></div><span class="pct">0.7%</span></td></tr>
+<tr><td>.d</td><td class="num">903</td><td class="num">2.48 MB</td><td><div class="bar"><span style="width:0.04%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>(none)</td><td class="num">2,537</td><td class="num">1.92 MB</td><td><div class="bar"><span style="width:0.03%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.rs</td><td class="num">86</td><td class="num">977.8 KB</td><td><div class="bar"><span style="width:0.02%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.json</td><td class="num">990</td><td class="num">821.0 KB</td><td><div class="bar"><span style="width:0.01%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.lib</td><td class="num">30</td><td class="num">249.9 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.mft</td><td class="num">2</td><td class="num">192.0 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.a</td><td class="num">4</td><td class="num">189.4 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.png</td><td class="num">1</td><td class="num">180.6 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.html</td><td class="num">1</td><td class="num">134.2 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.md</td><td class="num">16</td><td class="num">123.1 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.crate</td><td class="num">1</td><td class="num">104.5 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.lock</td><td class="num">468</td><td class="num">51.52 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.timestamp</td><td class="num">986</td><td class="num">46.22 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.exp</td><td class="num">26</td><td class="num">31.26 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.sample</td><td class="num">14</td><td class="num">26.16 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.ps1</td><td class="num">2</td><td class="num">18.33 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.yml</td><td class="num">12</td><td class="num">15.78 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>.sh</td><td class="num">2</td><td class="num">15.59 KB</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+</tbody></table>
+</section>
+<section>
+<h2>Storage insights</h2>
+<p class="note">Large files (≥ 100 MB): 0 B across 0 files · Old files (&gt; 1 year): 0 B across 0 files · Cold files (&gt; 2 years): 0 B across 0 files</p>
+<table><thead><tr><th>Size bucket</th><th class="num">Files</th><th class="num">Size</th><th>Share</th></tr></thead><tbody>
+<tr><td>&lt; 1 KB</td><td class="num">5,736</td><td class="num">1006.8 KB</td><td><div class="bar"><span style="width:0.02%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>1 KB – 1 MB</td><td class="num">13,543</td><td class="num">1.06 GB</td><td><div class="bar"><span style="width:18.82%"></span></div><span class="pct">18.8%</span></td></tr>
+<tr><td>1 MB – 100 MB</td><td class="num">1,025</td><td class="num">4.56 GB</td><td><div class="bar"><span style="width:81.17%"></span></div><span class="pct">81.2%</span></td></tr>
+<tr><td>100 MB – 1 GB</td><td class="num">0</td><td class="num">0 B</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+<tr><td>&gt;= 1 GB</td><td class="num">0</td><td class="num">0 B</td><td><div class="bar"><span style="width:0.00%"></span></div><span class="pct">0.0%</span></td></tr>
+</tbody></table>
+</section>
+<section>
+<h2>Cleanup candidates</h2>
+<p class="note">2 candidates · 5.62 GB potential space (top entries per category)</p>
+<table class="filterable"><thead><tr><th>Category</th><th>Path</th><th class="num">Size</th><th>Reason</th></tr></thead><tbody>
+<tr><td>Temporary / cache / build directories</td><td class="path">target</td><td class="num">5.62 GB</td><td>temporary, cache, log or build directory</td></tr>
+<tr><td>Temporary / cache / build directories</td><td class="path">.git\logs</td><td class="num">16.71 KB</td><td>temporary, cache, log or build directory</td></tr>
+</tbody></table>
+<div class="warnbox">Informational only — DiskX never deletes files. Review candidates before removing anything.</div>
+</section>
+<footer>Generated by DiskX 0.5.1 · read-only analysis</footer>
+<script>
+(function(){var q=document.getElementById('q'),clr=document.getElementById('clearq');function applyFilter(){var v=(q?q.value:'').toLowerCase();document.querySelectorAll('table.filterable tbody tr').forEach(function(tr){tr.style.display=tr.textContent.toLowerCase().indexOf(v)>=0?'':'none';});}if(q)q.addEventListener('input',applyFilter);if(clr)clr.addEventListener('click',function(){if(q){q.value='';applyFilter();q.focus();}});document.querySelectorAll('.tm-tile').forEach(function(btn){btn.addEventListener('click',function(){if(q){q.value=btn.getAttribute('data-filter')||'';applyFilter();q.scrollIntoView({behavior:'smooth',block:'center'});}});});})();
+</script>
+</main>
+</body>
+</html>

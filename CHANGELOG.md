@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Local SHA-256 & VirusTotal link** (`src/sha256.rs`, `diskx file --vt`): zero-dependency FIPS 180-4 SHA-256 computed in the same streaming read pass as BLAKE3 (zero extra I/O, zero network requests, zero uploads). Adds `content.sha256` and `content.virustotal_url` to JSON/YAML/MCP and prints both in human output.
+- **Upgraded HTML report** (`diskx report`): now includes an **Executive brief** (volume health, optional snapshot growth/runway, classified drivers, Git summary, next actions), **Deduplicated reclaim breakdown** (with `double_count_avoided_bytes` and review-only separation), and **Apps & ecosystems panel** (with risk badges and safe native commands).
+- **Enhanced `diskx -h` / `--help`**: compact one-screen Quick Start on `-h` and full reference manual (shortcuts, flags, output formats, 18 MCP tools, recommended AI workflow, safety model) on `--help`.
 - **Ecosystem & AI-model fingerprinting** (`diskx apps` / `diskx caches`, MCP `apps` tool): detects HuggingFace, Ollama, LM Studio, PyTorch, pip/uv, loose `.gguf`/`.safetensors`/`.ckpt`/`.onnx`/`.pth` weights, Cargo/`target`, npm/pnpm/yarn/`node_modules`, Python venv/caches, Go, Gradle, Maven, NuGet, Xcode, Android AVDs, Docker, WSL2/VM disks, browser caches, Steam, and Windows system files — with `risk` tags and safe native reclaim commands (advisory only).
 - **Deduplicated reclaimable math + risk tags** (`src/reclaim.rs`): unified non-overlapping accounting shared by `brief` (including `double_count_avoided_bytes` and `top_items`), plus explicit `risk` tags (`regenerable` / `review`) across `cleanup`, `apps`, `brief`, and `folder`.
 - **Mounted drives overview** (`diskx drives`, MCP `drives` tool): cross-platform enumeration of mounted drives/volumes with capacity, used/free bytes, filesystem type, cluster geometry, and NTFS `$MFT` engine availability.

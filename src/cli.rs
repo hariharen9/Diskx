@@ -6,12 +6,105 @@ use crate::scan::EngineArg;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
+const AFTER_HELP: &str = r#"QUICK START (HUMAN & AI):
+  diskx drives                         List mounted drives, free space & NTFS MFT status
+  diskx brief [PATH]                   One-shot digest (health, drivers, git, deduplicated reclaim)
+  diskx apps [PATH]                    AI/ML models, dev caches, VMs & safe native commands
+  diskx folder <DIR>                   Deep folder forensics (kind, risk, mix, dormancy, caches)
+  diskx <FILE>                         Deep single-file forensics (ADS/xattrs, MFT, SHA-256/VT)
+  diskx diff [PATH]                    What changed? (auto-saves rolling baseline; --no-save skips)
+  diskx git [PATH]                     Git repo storage: tracked vs gitignored vs .git
+  diskx cleanup [PATH]                 Read-only cleanup candidates (+ --export-script FILE)
+  diskx report [PATH] -o report.html   Self-contained HTML report with interactive treemap
+  diskx explore [PATH]                 Interactive TUI with treemap (alias: tui)
+  diskx mcp                            Stdio MCP server for AI agents (18 tools, session cache)
+
+SHORTCUTS & ALIASES:
+  diskx [PATH]       Scan directory, or auto-inspect if PATH is a file
+  diskx inspect <P>  Auto-routes: folder forensics for dirs, file forensics for files
+  caches -> apps | ext -> extensions | dupes -> duplicates | tui -> explore
+  diskx largest 20   Numeric arg sets --top N (also: --largest 20, --folders, --ext, --tui)
+
+AI / MACHINE OUTPUT:
+  Add --json --compact --no-progress --color never (or --yaml) for token-efficient output.
+  Run `diskx mcp --guide` for client setup, or `diskx prompt --copy` for an agent prompt.
+  Run `diskx <command> --help` for full flags on any subcommand.
+
+SAFETY:
+  Read-only by design — DiskX never deletes or modifies your files."#;
+
+const AFTER_LONG_HELP: &str = r#"QUICK START:
+  diskx drives                                  All mounted drives, free space & NTFS MFT status
+  diskx brief [PATH] [--with-duplicates]        One-shot brief: health, drivers, git, reclaim math
+  diskx apps [PATH]                             AI/ML models, dev caches, VMs & native commands
+  diskx folder <DIR>                            Deep folder profile: kind, risk, mix, dormancy
+  diskx <FILE> [--hash | --no-hash | --no-mft]  Single-file forensics (ADS/xattrs, MFT, BLAKE3)
+  diskx diff [PATH] [--since 30d] [--no-save]   Change tracking (mtime fallback + rolling baseline)
+  diskx git [PATH]                              Tracked, gitignored, untracked & .git repo sizes
+  diskx search <PATTERN> [PATH] [--type file|dir|any]  Substring or glob (*, ?) search
+  diskx duplicates [PATH] --min-size 1MB        Staged BLAKE3 duplicate finder
+  diskx cleanup [PATH] [--export-script FILE]   Read-only candidates or reviewable trash script
+  diskx report [PATH] -o report.html [--open]   Self-contained HTML report + interactive treemap
+  diskx explore [PATH]                          Interactive TUI (explorer, treemap, search, meta)
+
+SHORTCUTS & ALIASES:
+  diskx [PATH]              Default scan for directories; auto-inspects single files/symlinks
+  diskx inspect <PATH>      Smart route: `folder` for directories, `file` for files
+  caches -> apps   |   ext -> extensions   |   dupes -> duplicates   |   tui -> explore
+  diskx largest 20          Positional count sets --top N
+  Legacy flags:             --largest, --folders, --ext, --duplicates, --empty, --insights, --tree, --tui
+
+COMMON FLAGS (ALL SCAN-BASED COMMANDS):
+  --volume <VOL>            Whole volume: drive letter (C:) on Windows or mount path (/) on Unix
+  --engine <auto|ntfs|portable>  Force engine (default auto: NTFS $MFT when elevated, else portable)
+  --exclude <GLOB,...>      Prune matching names/subtrees from the index (e.g. "node_modules,target")
+  --filter <GLOB,...>       Match file names (e.g. "*.zip,*.iso")
+  --extension <EXT,...>     Include only extensions (e.g. "zip,iso")
+  --min-size / --max-size   Size bounds (e.g. 100MB, 1GB)
+  --older-than / --newer-than  Age bounds (e.g. 7d, 90d, 6m, 2y)
+  --top, -n <N>             Limit rows/items shown
+  --sort <logical|allocated|name|modified>   Sort order (default logical)
+  --depth <N>               Directory depth limit (folders, tree)
+  --cache / --refresh       Opt-in NTFS USN-validated metadata cache (incremental sync on Windows)
+  --no-progress             Suppress stderr progress output
+
+OUTPUT FORMATS (SCHEMA: diskx/v1):
+  --json                    Pretty JSON to stdout
+  --yaml                    YAML to stdout
+  --compact                 Omit verbose/redundant fields to save LLM context tokens
+  --csv <FILE|->            Full entry-level CSV export ("-" writes to stdout)
+  --color <auto|always|never>  ANSI color control (also respects NO_COLOR)
+
+AI & MCP INTEGRATION (18 READ-ONLY TOOLS):
+  diskx mcp                 Start stdio JSON-RPC 2.0 MCP server with in-memory session cache
+  diskx mcp --guide         Print beginner-friendly setup instructions for Claude/Cursor/VS Code
+  diskx mcp --print-config  Print just the mcpServers JSON snippet
+  diskx prompt [--format json] [--copy]  Print or copy the ready-to-use AI agent guide
+
+  MCP tools: drives, apps, brief, folder, scan, search, largest, folders, extensions,
+             duplicates, empty, insights, cleanup, file, git, diff, snapshot, session.
+
+  Recommended AI workflow:
+    1. Orient:       drives --json --compact  ->  brief <path> --json --compact
+    2. Investigate:  apps | folder | diff | git | file | duplicates | cleanup | search
+    3. Report:       quote logical vs allocated bytes, risk tags, and double_count_avoided_bytes.
+
+SAFETY & ENGINES:
+  - Read-only by design: DiskX never deletes, moves, or modifies user files.
+  - `cleanup --export-script FILE` only writes a reviewable Recycle Bin / trash script.
+  - `snapshot` / auto `diff` baselines write .dxsnap files only in DiskX's own cache directory.
+  - NTFS $MFT engine (elevated Windows) gives exact allocation, hard links, sparse/compressed,
+    ADS, and USN-synced caching. Portable engine works everywhere (sparse- & inode-aware on Unix).
+  - Run `diskx <command> --help` for detailed flags on any subcommand."#;
+
 #[derive(Parser, Debug)]
 #[command(
     name = "diskx",
     version,
-    about = "DiskX — high-performance filesystem intelligence CLI",
-    long_about = "DiskX analyses disk usage at filesystem-metadata speed on NTFS (direct $MFT parsing when elevated) with a portable fallback, and provides largest files, folder ranking, extension breakdown, duplicate detection, insights, JSON/CSV output and an interactive TUI."
+    about = "DiskX — disk intelligence for the AI era (fast, read-only, NTFS MFT + portable + MCP)",
+    long_about = "DiskX is a fast, cross-platform, strictly read-only filesystem intelligence CLI built for both humans and AI agents.\n\nOn elevated Windows NTFS volumes it parses the raw $MFT directly (WizTree-style speed, exact logical vs allocated sizes, hard links, sparse/compressed files, ADS). On non-elevated Windows, macOS, and Linux it uses a parallel portable scanner (sparse- & hard-link-aware on Unix, never follows symlinks).\n\nOne binary gives you mounted-drive health, a one-shot executive brief with deduplicated reclaim math, AI/ML & dev-cache fingerprinting with safe native commands, deep folder & single-file forensics, automatic diffs, Git repo breakdowns, interactive TUI/HTML treemaps, and an 18-tool cached MCP server.",
+    after_help = AFTER_HELP,
+    after_long_help = AFTER_LONG_HELP
 )]
 pub struct Cli {
     #[command(subcommand)]
@@ -323,10 +416,10 @@ pub struct FolderCmd {
 pub struct FileCmd {
     /// File path to inspect
     pub path: PathBuf,
-    /// Always compute BLAKE3 hash regardless of file size
-    #[arg(long, conflicts_with = "no_hash")]
+    /// Always compute BLAKE3 and SHA-256 hashes (plus VirusTotal link) regardless of file size
+    #[arg(long, alias = "vt", conflicts_with = "no_hash")]
     pub hash: bool,
-    /// Skip BLAKE3 hash computation
+    /// Skip hash computation (BLAKE3 / SHA-256 / VirusTotal link)
     #[arg(long)]
     pub no_hash: bool,
     /// Skip elevated raw NTFS $MFT record lookup on Windows

@@ -66,6 +66,8 @@ pub struct ContentInfo {
     pub sample_lines: Option<u64>,
     pub extension_mismatch: Option<String>,
     pub blake3: Option<String>,
+    pub sha256: Option<String>,
+    pub virustotal_url: Option<String>,
     pub hash_skipped_reason: Option<String>,
 }
 
@@ -515,6 +517,9 @@ fn inspect_content(
         info.category = "empty".to_string();
         if hash_mode != HashMode::Never {
             info.blake3 = Some(hex_compact(blake3::hash(&[]).as_bytes()));
+            let s256 = crate::sha256::digest_hex(&[]);
+            info.virustotal_url = Some(crate::sha256::virustotal_file_url(&s256));
+            info.sha256 = Some(s256);
         }
         return info;
     }
@@ -576,7 +581,9 @@ fn inspect_content(
     };
     if should_hash {
         let mut hasher = blake3::Hasher::new();
+        let mut sha = crate::sha256::Sha256::new();
         hasher.update(&sample);
+        sha.update(&sample);
         if logical_bytes > sample.len() as u64 {
             let mut buf = vec![0u8; HASH_BUF_BYTES];
             let mut ok = true;
@@ -590,6 +597,7 @@ fn inspect_content(
                     Ok(0) => break,
                     Ok(n) => {
                         hasher.update(&buf[..n]);
+                        sha.update(&buf[..n]);
                     }
                     Err(e) => {
                         info.hash_skipped_reason = Some(format!("read error: {}", e));
@@ -600,13 +608,19 @@ fn inspect_content(
             }
             if ok {
                 info.blake3 = Some(hex_compact(hasher.finalize().as_bytes()));
+                let s256 = crate::sha256::to_hex(&sha.finalize());
+                info.virustotal_url = Some(crate::sha256::virustotal_file_url(&s256));
+                info.sha256 = Some(s256);
             }
         } else {
             info.blake3 = Some(hex_compact(hasher.finalize().as_bytes()));
+            let s256 = crate::sha256::to_hex(&sha.finalize());
+            info.virustotal_url = Some(crate::sha256::virustotal_file_url(&s256));
+            info.sha256 = Some(s256);
         }
     } else if hash_mode == HashMode::Auto {
         info.hash_skipped_reason = Some(format!(
-            "file exceeds auto-hash limit ({}); pass --hash to compute BLAKE3",
+            "file exceeds auto-hash limit ({}); pass --hash or --vt to compute hashes",
             human_size(AUTO_HASH_MAX_BYTES)
         ));
     }
@@ -1357,6 +1371,8 @@ pub fn file_report_json(r: &FileReport) -> Value {
             "sample_lines": r.content.sample_lines,
             "extension_mismatch": r.content.extension_mismatch,
             "blake3": r.content.blake3,
+            "sha256": r.content.sha256,
+            "virustotal_url": r.content.virustotal_url,
             "hash_skipped_reason": r.content.hash_skipped_reason,
         },
         "streams": r.streams.iter().map(|s| json!({
@@ -1474,6 +1490,12 @@ pub fn print_file_report(r: &FileReport, pal: &Palette) {
         kv("BLAKE3", h.clone());
     } else if let Some(ref reason) = r.content.hash_skipped_reason {
         kv("BLAKE3", pal.gray(&format!("({})", reason)));
+    }
+    if let Some(ref s) = r.content.sha256 {
+        kv("SHA-256", s.clone());
+    }
+    if let Some(ref url) = r.content.virustotal_url {
+        kv("VirusTotal", pal.cyan(url));
     }
 
     let est = if r.allocated_estimated {

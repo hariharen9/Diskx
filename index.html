@@ -2945,6 +2945,10 @@
             };
             sz(0);
             const T = [
+                ["drives", "mounted drives, free space & NTFS MFT status"],
+                ["apps", "AI/ML models, dev caches, VMs & native commands"],
+                ["brief", "one-shot digest + deduplicated reclaim math"],
+                ["folder", "folder forensics: kind, risk, dormancy, mix"],
                 ["scan", "totals, counts, largest dirs/files, warnings"],
                 ["search", "substring or glob, type file/dir/any"],
                 ["largest", "by logical or allocated size"],
@@ -2953,8 +2957,8 @@
                 ["duplicates", "BLAKE3-confirmed, 1MB default"],
                 ["empty", "files and directories"],
                 ["insights", "large, old, cold, temp, distributions"],
-                ["cleanup", "candidates by category"],
-                ["file", "single-file forensics, ADS/xattrs, MFT, BLAKE3"],
+                ["cleanup", "candidates by category with risk tags"],
+                ["file", "ADS/xattrs, MFT, BLAKE3, SHA-256 & VT link"],
                 ["git", "tracked, gitignored, untracked & .git sizes"],
                 ["diff", "auto snapshots + recent-activity fallback"],
                 ["snapshot", "save, list, or delete .dxsnap snapshots"],
@@ -3116,8 +3120,9 @@
                         `<span class="c1">Content</span>  Plain text [text]  ·  UTF-8 · CRLF
 <span class="c1">Sizes</span>    1,013 B logical · 1,013 B allocated
 <span class="c1">NTFS</span>     File ID 760538 · Attributes A (0x20)
-<span class="mu">also: diskx file report.pdf --json --no-hash · ADS, xattrs, magic bytes, BLAKE3</span>`,
-                        "diskx Cargo.toml\ndiskx file report.pdf --json --no-hash",
+<span class="c1">SHA-256</span>  … <span class="mu">· local VirusTotal link (zero upload)</span>
+<span class="mu">also: diskx file report.pdf --vt --json · ADS, xattrs, magic bytes, BLAKE3</span>`,
+                        "diskx Cargo.toml\ndiskx file report.pdf --vt --json",
                     ),
                 },
                 {
@@ -3145,7 +3150,7 @@
                     n: "report",
                     h: out(
                         "diskx report C:\\Users\\Me -o report.html --open",
-                        `<span class="c2">wrote</span> report.html <span class="mu">(interactive treemap, self-contained)</span>`,
+                        `<span class="c2">wrote</span> report.html <span class="mu">(brief, reclaim, apps, treemap)</span>`,
                     ),
                 },
                 {

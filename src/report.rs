@@ -1,13 +1,26 @@
 //! Self-contained HTML report generation (no external assets or network calls).
 //!
-//! Includes summary cards, an interactive proportional treemap (click a tile to
-//! filter tables, hover for details), largest directories/files, extensions,
-//! storage insights, and read-only cleanup candidates.
+//! Includes summary cards, executive brief (volume health, classified drivers,
+//! Git summary, next actions), deduplicated reclaim breakdown, detected
+//! AI/dev/system ecosystems panel, an interactive proportional treemap,
+//! largest directories/files, extensions, insights, and cleanup candidates.
 
 use crate::analysis::*;
+use crate::apps;
+use crate::brief;
 use crate::format::*;
 use crate::model::ScanResult;
 use crate::util::FileFilter;
+
+fn risk_pill(risk: &str) -> String {
+    let cls = match risk {
+        "regenerable" => "pill green",
+        "system_critical" => "pill warn",
+        "review" => "pill blue",
+        _ => "pill",
+    };
+    format!("<span class=\"{}\">{}</span>", cls, esc(risk))
+}
 
 fn esc(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 8);
@@ -131,6 +144,8 @@ pub fn generate_html(res: &ScanResult, filter: &FileFilter, top: usize) -> Strin
     let exts = extension_stats(res, filter);
     let ins = insights(res);
     let cleanup = cleanup_candidates(res, filter, 10);
+    let brief_rep = brief::build_brief(res, 8, false);
+    let apps_rep = apps::analyze_apps(res, 30);
 
     // Build interactive treemap from direct children of the scan root.
     let mut children = res.children(0);
@@ -212,6 +227,19 @@ main{max-width:1180px;margin:0 auto;padding:24px 24px 48px}\
 .badges{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}\
 .badge{font-size:12px;padding:4px 10px;border-radius:999px;background:#161b22;border:1px solid #30363d;color:#c9d1d9}\
 .badge.warn{border-color:#9e6a03;background:#1f1a0f;color:#e3b341}\
+.pill{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;background:#21262d;border:1px solid #30363d;color:#c9d1d9;white-space:nowrap}\
+.pill.green{border-color:#238636;background:#0f2419;color:#3fb950}\
+.pill.warn{border-color:#9e6a03;background:#1f1a0f;color:#e3b341}\
+.pill.blue{border-color:#1f6feb;background:#0d1f3a;color:#58a6ff}\
+.reclaim-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:10px 0 12px}\
+.reclaim-stat{background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px 12px}\
+.reclaim-stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#8b949e}\
+.reclaim-stat .v{font-size:18px;font-weight:650;margin-top:2px;color:#e6edf3}\
+.reclaim-stat.accent .v{color:#3fb950}\
+.reclaim-stat.amber .v{color:#e3b341}\
+.actions{margin:10px 0 0;padding-left:18px;color:#c9d1d9;font-size:13px}\
+.actions li{margin:4px 0}\
+code.cmd{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;background:#0d1117;border:1px solid #30363d;border-radius:4px;padding:1px 6px;color:#79c0ff}\
 section{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:16px 18px;margin-bottom:18px}\
 section h2{margin:0 0 10px;font-size:16px;color:#79c0ff}\
 section .sub{color:#8b949e;font-size:12.5px;margin:-4px 0 10px}\
@@ -334,6 +362,164 @@ footer{color:#6e7681;text-align:center;font-size:12px;margin-top:24px}\
             esc(&m.excludes.join(", "))
         ));
     }
+
+    // Executive Brief
+    h.push_str("<section>\n<h2>Executive brief</h2>\n");
+    let health_badge = if brief_rep.volume_total_bytes > 0 {
+        let cls = match brief_rep.volume_status {
+            "critical" | "watch" => "pill warn",
+            _ => "pill green",
+        };
+        let mut status_txt = format!(
+            "{} · {:.1}% used · {} free",
+            brief_rep.volume_status.to_uppercase(),
+            brief_rep.volume_used_percent,
+            human_size(brief_rep.volume_free_bytes)
+        );
+        if let Some(rate) = brief_rep.growth_per_day_bytes {
+            let sign = if rate >= 0 { "+" } else { "-" };
+            status_txt.push_str(&format!(
+                " · {}{}/day",
+                sign,
+                human_size(rate.unsigned_abs())
+            ));
+            if let Some(days) = brief_rep.estimated_days_to_full {
+                status_txt.push_str(&format!(" (~{}d runway)", days));
+            }
+        }
+        format!("<span class=\"{}\">{}</span> ", cls, esc(&status_txt))
+    } else {
+        String::new()
+    };
+    let git_note = if brief_rep.git_repo_count > 0 {
+        format!(
+            " · Git: {} repo(s) ({} tracked, {} ignored, {} .git)",
+            brief_rep.git_repo_count,
+            human_size(brief_rep.git_tracked_bytes),
+            human_size(brief_rep.git_ignored_bytes),
+            human_size(brief_rep.git_dir_bytes)
+        )
+    } else {
+        String::new()
+    };
+    h.push_str(&format!(
+        "<p class=\"note\">{}{} detected ecosystem item(s){}</p>\n",
+        health_badge,
+        brief_rep.apps_count,
+        esc(&git_note)
+    ));
+    if !brief_rep.top_drivers.is_empty() {
+        h.push_str("<table class=\"filterable\"><thead><tr><th>Driver</th><th>Kind</th><th>Risk</th><th class=\"num\">Size</th><th>Share</th></tr></thead><tbody>\n");
+        for d in &brief_rep.top_drivers {
+            let label = if d.is_dir {
+                format!("{}/", d.name)
+            } else {
+                d.name.clone()
+            };
+            h.push_str(&format!(
+                "<tr><td class=\"path\">{}</td><td>{}</td><td>{}</td><td class=\"num\">{}</td><td>{}</td></tr>\n",
+                esc(&label),
+                esc(&d.kind),
+                risk_pill(&d.risk),
+                human_size(d.logical_bytes),
+                bar_cell(d.logical_bytes, total_logical)
+            ));
+        }
+        h.push_str("</tbody></table>\n");
+    }
+    if !brief_rep.next_actions.is_empty() {
+        h.push_str("<ul class=\"actions\">");
+        for a in &brief_rep.next_actions {
+            h.push_str(&format!("<li>{}</li>", esc(a)));
+        }
+        h.push_str("</ul>\n");
+    }
+    h.push_str("</section>\n");
+
+    // Deduplicated reclaim breakdown
+    let rec = &brief_rep.reclaimable;
+    h.push_str("<section>\n<h2>Deduplicated reclaim breakdown</h2>\n");
+    h.push_str("<p class=\"sub\">Every byte is counted at most once across ecosystem caches, generic temp/build dirs, and stale artifacts. Review-only files are excluded from truly reclaimable space.</p>\n");
+    h.push_str("<div class=\"reclaim-grid\">");
+    h.push_str(&format!(
+        "<div class=\"reclaim-stat accent\"><div class=\"k\">Truly reclaimable</div><div class=\"v\">{}</div></div>",
+        human_size(rec.truly_reclaimable_bytes)
+    ));
+    h.push_str(&format!(
+        "<div class=\"reclaim-stat\"><div class=\"k\">Regenerable ({} items)</div><div class=\"v\">{}</div></div>",
+        human_count(rec.regenerable_items),
+        human_size(rec.regenerable_bytes)
+    ));
+    h.push_str(&format!(
+        "<div class=\"reclaim-stat\"><div class=\"k\">Stale artifacts ({} items)</div><div class=\"v\">{}</div></div>",
+        human_count(rec.stale_artifacts_items),
+        human_size(rec.stale_artifacts_bytes)
+    ));
+    h.push_str(&format!(
+        "<div class=\"reclaim-stat amber\"><div class=\"k\">Review-only ({} items)</div><div class=\"v\">{}</div></div>",
+        human_count(rec.review_only_items),
+        human_size(rec.review_only_bytes)
+    ));
+    h.push_str("</div>\n");
+    if rec.double_count_avoided_bytes > 0 {
+        h.push_str(&format!(
+            "<p class=\"note\">Double-counting avoided: <strong>{}</strong> excluded from overlapping totals.</p>\n",
+            human_size(rec.double_count_avoided_bytes)
+        ));
+    }
+    if !rec.top_items.is_empty() {
+        h.push_str("<table class=\"filterable\"><thead><tr><th>Path</th><th>Kind</th><th>Risk</th><th class=\"num\">Size</th><th>Suggested command</th></tr></thead><tbody>\n");
+        for it in &rec.top_items {
+            let cmd = match &it.suggested_command {
+                Some(c) => format!("<code class=\"cmd\">{}</code>", esc(c)),
+                None => "<span class=\"note\">—</span>".to_string(),
+            };
+            h.push_str(&format!(
+                "<tr><td class=\"path\">{}</td><td>{}</td><td>{}</td><td class=\"num\">{}</td><td>{}</td></tr>\n",
+                esc(&it.path),
+                esc(it.kind),
+                risk_pill(it.risk),
+                human_size(it.logical_bytes),
+                cmd
+            ));
+        }
+        h.push_str("</tbody></table>\n");
+    }
+    h.push_str("</section>\n");
+
+    // Apps & Ecosystems panel
+    h.push_str("<section>\n<h2>Apps &amp; ecosystems</h2>\n");
+    if apps_rep.findings.is_empty() {
+        h.push_str("<p class=\"note\">No known AI/ML model caches, dev toolchains, virtual disks, browser caches, or system footprints detected.</p>\n");
+    } else {
+        if !apps_rep.categories.is_empty() {
+            h.push_str("<div class=\"badges\">");
+            for c in &apps_rep.categories {
+                h.push_str(&format!(
+                    "<span class=\"badge\">{} · {} ({} item{})</span>",
+                    esc(c.category),
+                    human_size(c.logical_bytes),
+                    human_count(c.count),
+                    if c.count == 1 { "" } else { "s" }
+                ));
+            }
+            h.push_str("</div>\n");
+        }
+        h.push_str("<table class=\"filterable\"><thead><tr><th>Ecosystem</th><th>Category</th><th>Risk</th><th class=\"num\">Size</th><th>Path</th><th>Safe native command</th></tr></thead><tbody>\n");
+        for f in &apps_rep.findings {
+            h.push_str(&format!(
+                "<tr><td><strong>{}</strong></td><td>{}</td><td>{}</td><td class=\"num\">{}</td><td class=\"path\">{}</td><td><code class=\"cmd\">{}</code></td></tr>\n",
+                esc(f.label),
+                esc(f.category),
+                risk_pill(f.risk),
+                human_size(f.logical_bytes),
+                esc(&f.path),
+                esc(f.suggested_command)
+            ));
+        }
+        h.push_str("</tbody></table>\n");
+    }
+    h.push_str("</section>\n");
 
     // Interactive Treemap
     if !tm_items.is_empty() {

@@ -37,10 +37,11 @@ Humans can run `diskx mcp --guide` for setup help or `diskx mcp --print-config` 
      run, exact before/after diff with non-overlapping `culprits` thereafter)
    - Dev / repo bloat?  -> `diskx git [path] --json --compact` (tracked vs gitignored vs `.git`)
    - Specific file?     -> `diskx file <file> --json --compact` (exact on-disk size, hard links,
-     ADS/xattrs, cloud placeholder, elevated MFT extents, magic bytes, mismatch warning, BLAKE3)
+     ADS/xattrs, cloud placeholder, elevated MFT extents, magic bytes, mismatch warning, BLAKE3,
+     local SHA-256 + offline VirusTotal URL via `--vt`)
    - Big/old/waste?     -> `folders`, `largest`, `extensions`, `search`, `duplicates --min-size 1MB`,
      `empty`, `insights`, `cleanup`, `tree --depth 2 --json --compact`
-   - Shareable report?  -> `diskx report <path> -o report.html` (interactive treemap, self-contained)
+   - Shareable report?  -> `diskx report <path> -o report.html` (brief, reclaim breakdown, apps, interactive treemap)
 3. Quote concrete paths, logical vs allocated bytes (flagging hard links and cloud placeholders),
    and propose safe next steps.
 

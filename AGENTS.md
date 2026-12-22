@@ -142,7 +142,7 @@ diskx prompt [--format json] [--copy]          # print or copy this AI agent gui
    - *"Why is my dev folder huge?"* → `git` (separates `tracked` code from `ignored` build bloat
      and `.git` history).
    - *"What is this file?"* → `file` (exact on-disk size, hard links, ADS/xattrs, cloud placeholder
-     warning, MFT extents, magic bytes, extension mismatch, BLAKE3).
+     warning, MFT extents, magic bytes, extension mismatch, BLAKE3, local SHA-256 + VirusTotal link).
    - *"Find reclaimable space"* → `cleanup`, `duplicates` (`min_size: "1MB"`), `insights`, `empty`.
 3. **Report clearly:** Quote concrete paths, logical vs. allocated bytes (noting hard links and
    cloud placeholders), explain **why** items are large, and offer safe next steps.
@@ -157,7 +157,7 @@ diskx prompt [--format json] [--copy]          # print or copy this AI agent gui
   `largest_directories`, `largest_files`, `extensions`, optional `filters` / `filtered`.
 - `file`: `path`, `type`, `symlink`, `sizes` (incl. `cluster_waste_bytes`, `streams_extra_bytes`),
   `links`, `timestamps`, `content` (`detected_type`, `category`, `is_text`, `encoding`,
-  `line_endings`, `extension_mismatch`, `blake3`), `streams` (Windows ADS), `xattrs` (Unix),
+  `line_endings`, `extension_mismatch`, `blake3`, `sha256`, `virustotal_url`), `streams` (Windows ADS), `xattrs` (Unix),
   `windows`, `unix`, `mft` (when elevated on NTFS), `storage_flags`, `notes`, `warnings`.
 - `diff`: either real diff (`before`, `after`, `elapsed_seconds`, `totals`, `culprits`,
   `directories`, `files`) or first-run fallback (`mode: "recent_activity_fallback"`, `since_days`,

@@ -16,6 +16,7 @@ pub mod prompt;
 pub mod reclaim;
 pub mod report;
 pub mod scan;
+pub mod sha256;
 pub mod snapshot;
 pub mod tui;
 pub mod util;

@@ -41,6 +41,12 @@ fn inspect_text_file_via_default_command_and_json() {
     assert_eq!(v["content"]["line_endings"], "CRLF (Windows)");
     assert_eq!(v["content"]["sample_lines"], 3);
     assert!(v["content"]["blake3"].as_str().unwrap().len() == 64);
+    let sha = v["content"]["sha256"].as_str().unwrap();
+    assert_eq!(sha.len(), 64);
+    assert_eq!(
+        v["content"]["virustotal_url"].as_str().unwrap(),
+        format!("https://www.virustotal.com/gui/file/{}", sha)
+    );
 
     // Human output succeeds without error.
     let h = Command::new(bin())
@@ -52,6 +58,9 @@ fn inspect_text_file_via_default_command_and_json() {
     let text = String::from_utf8_lossy(&h.stdout);
     assert!(text.contains("FILE INSPECTION"));
     assert!(text.contains("hello.txt"));
+    assert!(text.contains("SHA-256"));
+    assert!(text.contains("VirusTotal"));
+    assert!(text.contains("https://www.virustotal.com/gui/file/"));
 
     let _ = fs::remove_dir_all(&dir);
 }

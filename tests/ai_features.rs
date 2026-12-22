@@ -568,6 +568,10 @@ fn tree_json_yaml_compact_and_html_treemap() {
     let out = run(&["report", &p, "--no-progress", "--output", &r]);
     assert!(out.status.success());
     let html = fs::read_to_string(&report).unwrap();
+    assert!(html.contains("Executive brief"));
+    assert!(html.contains("Deduplicated reclaim breakdown"));
+    assert!(html.contains("Truly reclaimable"));
+    assert!(html.contains("Apps &amp; ecosystems"));
     assert!(html.contains("Interactive treemap"));
     assert!(html.contains("tm-tile"));
     assert!(html.contains("data-filter="));
