@@ -198,3 +198,72 @@ fn mcp_exposes_drives_brief_and_folder_tools() {
     assert_eq!(folder_json["command"], "folder");
     assert_eq!(folder_json["classification"]["kind"], "rust_project");
 }
+
+#[test]
+fn apps_fingerprints_ai_and_dev_ecosystems_with_risk_and_commands() {
+    let tmp = TempDir::new("apps");
+    tmp.write(".ollama/models/blobs/sha256-demo", &vec![1u8; 4096]);
+    tmp.write("proj/Cargo.toml", b"[package]\nname = \"demo\"\n");
+    tmp.write("proj/target/debug/bin", &vec![2u8; 8192]);
+    tmp.write("web/node_modules/pkg/index.js", &vec![3u8; 2048]);
+    tmp.write("py/.venv/pyvenv.cfg", b"home = /usr/bin\n");
+    tmp.write("py/.venv/lib/mod.py", &vec![4u8; 1024]);
+
+    let p = tmp.0.to_string_lossy().to_string();
+    let v = run_json(&["apps", &p, "--json", "--no-progress", "--color", "never"]);
+    assert_eq!(v["schema"], "diskx/v1");
+    assert_eq!(v["command"], "apps");
+    let items = v["items"].as_array().unwrap();
+    assert!(items.iter().any(|i| i["ecosystem"] == "ollama"
+        && i["category"] == "ai_ml"
+        && i["risk"] == "review"
+        && i["suggested_command"] == "ollama list"));
+    assert!(items.iter().any(|i| i["ecosystem"] == "cargo_target"
+        && i["risk"] == "regenerable"
+        && i["suggested_command"] == "cargo clean"));
+    assert!(items
+        .iter()
+        .any(|i| i["ecosystem"] == "npm" && i["risk"] == "regenerable"));
+    assert!(items
+        .iter()
+        .any(|i| i["ecosystem"] == "python_venv" && i["risk"] == "regenerable"));
+
+    // Alias `diskx caches` works identically
+    let v2 = run_json(&["caches", &p, "--json", "--no-progress", "--color", "never"]);
+    assert_eq!(v2["command"], "apps");
+
+    // Cleanup output includes risk tags
+    let cl = run_json(&["cleanup", &p, "--json", "--no-progress", "--color", "never"]);
+    let cats = cl["categories"].as_array().unwrap();
+    assert!(!cats.is_empty());
+    assert!(cats[0]["risk"].is_string());
+    assert!(cats[0]["items"][0]["risk"].is_string());
+}
+
+#[test]
+fn brief_reclaim_avoids_double_counting_duplicates_inside_caches() {
+    let tmp = TempDir::new("dedup_reclaim");
+    let dup_payload = vec![7u8; 2 * 1024 * 1024];
+    // Duplicate pair strictly INSIDE regenerable node_modules/
+    tmp.write("node_modules/a/dup.bin", &dup_payload);
+    tmp.write("node_modules/b/dup.bin", &dup_payload);
+
+    let p = tmp.0.to_string_lossy().to_string();
+    let v = run_json(&[
+        "brief",
+        &p,
+        "--with-duplicates",
+        "--json",
+        "--no-progress",
+        "--color",
+        "never",
+    ]);
+    let rec = &v["reclaimable"];
+    // Duplicates inside node_modules MUST NOT be added on top of node_modules' bytes.
+    assert_eq!(rec["duplicates_bytes"].as_u64().unwrap(), 0);
+    assert!(rec["double_count_avoided_bytes"].as_u64().unwrap() >= 2 * 1024 * 1024);
+    assert_eq!(
+        rec["truly_reclaimable_bytes"].as_u64().unwrap(),
+        rec["regenerable_bytes"].as_u64().unwrap()
+    );
+}

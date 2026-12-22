@@ -42,6 +42,8 @@ pub enum Cmd {
     Info(InfoCmd),
     /// List all mounted drives/volumes with free space, filesystem, and NTFS MFT status
     Drives(DrivesCmd),
+    /// Detect AI/ML model caches, dev toolchains, virtual disks, browsers, and system footprints
+    Apps(AppsCmd),
     /// One-shot executive brief (health, drivers, git, deduplicated reclaimable space, next actions)
     Brief(BriefCmd),
     /// Deep read-only forensics for a single directory (classification, risk, mix, caches, dormancy)
@@ -286,6 +288,14 @@ pub struct InfoCmd {
 
 #[derive(Args, Debug)]
 pub struct DrivesCmd {
+    #[command(flatten)]
+    pub out: OutputArgs,
+}
+
+#[derive(Args, Debug)]
+pub struct AppsCmd {
+    #[command(flatten)]
+    pub scan: ScanArgs,
     #[command(flatten)]
     pub out: OutputArgs,
 }
@@ -558,6 +568,8 @@ pub fn preprocess_args(args: Vec<String>) -> Vec<String> {
         "tui",
         "info",
         "drives",
+        "apps",
+        "caches",
         "brief",
         "folder",
         "file",
@@ -579,6 +591,7 @@ pub fn preprocess_args(args: Vec<String>) -> Vec<String> {
             "ext" => "extensions",
             "dupes" => "duplicates",
             "tui" => "explore",
+            "caches" => "apps",
             "inspect" => {
                 if rest.len() >= 2 && std::path::Path::new(&rest[1]).is_dir() {
                     "folder"

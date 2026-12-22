@@ -1,4 +1,5 @@
 pub mod analysis;
+pub mod apps;
 pub mod brief;
 pub mod cache;
 pub mod cli;
@@ -12,6 +13,7 @@ pub mod mcp;
 pub mod model;
 pub mod output;
 pub mod prompt;
+pub mod reclaim;
 pub mod report;
 pub mod scan;
 pub mod snapshot;

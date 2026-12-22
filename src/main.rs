@@ -3,8 +3,8 @@ use diskx::cli::*;
 use diskx::format::{human_size, now_unix, Palette};
 use diskx::model::*;
 use diskx::{
-    analysis, brief, cache, drives, folder_inspect, format, git_info, inspect, mcp, output, prompt,
-    report, scan, snapshot, tui, util,
+    analysis, apps, brief, cache, drives, folder_inspect, format, git_info, inspect, mcp, output,
+    prompt, report, scan, snapshot, tui, util,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -40,6 +40,7 @@ fn run(cli: Cli) -> Result<(), String> {
         Cmd::Explore(c) => cmd_explore(c),
         Cmd::Info(c) => cmd_info(c),
         Cmd::Drives(c) => cmd_drives(c),
+        Cmd::Apps(c) => cmd_apps(c),
         Cmd::Brief(c) => cmd_brief(c),
         Cmd::Folder(c) => cmd_folder(c),
         Cmd::File(c) => cmd_file(c),
@@ -517,6 +518,24 @@ fn cmd_drives(c: DrivesCmd) -> Result<(), String> {
         return emit_structured(&v, &c.out);
     }
     drives::print_drives(&rep, &pal);
+    Ok(())
+}
+
+fn cmd_apps(c: AppsCmd) -> Result<(), String> {
+    let pal = Palette::new(c.out.color.into());
+    let res = do_scan(&c.scan)?;
+    let csv_stdout = export_csv_if(&res, &c.out)?;
+    let rep = apps::analyze_apps(&res, c.scan.top);
+    if c.out.json || c.out.yaml {
+        if csv_stdout {
+            return Err("cannot write both structured output and --csv - to stdout".into());
+        }
+        let v = apps::apps_json(&rep);
+        return emit_structured(&v, &c.out);
+    }
+    if !csv_stdout {
+        apps::print_apps(&rep, &pal);
+    }
     Ok(())
 }
 

@@ -51,11 +51,12 @@ Helpful setup commands for humans:
 - `diskx mcp --guide` — beginner-friendly setup instructions
 - `diskx mcp --print-config` — print only the JSON snippet above
 
-### Exposed MCP tools (17)
+### Exposed MCP tools (18)
 
 | Tool | Purpose | Annotations |
 |---|---|---|
 | `drives` | Mounted drives/volumes with capacity, free space, filesystem, and NTFS MFT status | `readOnlyHint: true` |
+| `apps` | AI/ML models, dev caches, virtual disks, browser caches, risk tags & safe native commands | `readOnlyHint: true` |
 | `brief` | One-shot executive digest: health, growth rate, classified drivers, git, deduplicated reclaim | `readOnlyHint: true` |
 | `folder` | Deep folder forensics: kind, risk, evidence signals, dormancy, mix, nested repos/caches | `readOnlyHint: true` |
 | `scan` | Summary totals, counts, largest dirs/files, extensions (caches index in memory) | `readOnlyHint: true` |
@@ -80,6 +81,7 @@ Helpful setup commands for humans:
 ```powershell
 # Summary & discovery
 diskx drives --json --compact                  # all mounted drives & MFT status
+diskx apps [path] --json --compact             # AI models, dev caches, VMs & native commands
 diskx brief [path] --json --compact [--with-duplicates]  # one-shot executive digest
 diskx folder <dir> --json --compact            # deep folder forensics (or `diskx inspect <dir>`)
 diskx scan <path> --json --compact --top 10 --no-progress --color never

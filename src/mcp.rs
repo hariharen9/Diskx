@@ -197,11 +197,15 @@ pub fn print_guide(to_stderr: bool) {
         pal.gray("VS Code:     ")
     ));
 
-    out.push_str(&format!("  {}\n", pal.bold("Available tools (17)")));
+    out.push_str(&format!("  {}\n", pal.bold("Available tools (18)")));
     let tools = [
         (
             "drives",
             "List mounted drives/volumes with free space, FS, and MFT status",
+        ),
+        (
+            "apps",
+            "Detect AI/ML models, dev caches, virtual disks, and safe native commands",
         ),
         (
             "brief",
@@ -510,6 +514,12 @@ fn tool_definitions() -> Vec<Value> {
             "annotations": read_only_annotations("List Mounted Drives")
         }),
         json!({
+            "name": "apps",
+            "description": "Detect known AI/ML model caches (HuggingFace, Ollama, LM Studio, pip/uv, loose weights), dev toolchains (Cargo, npm/pnpm/yarn, Python venv, Go, Gradle, Maven, NuGet), Docker/WSL2/VM disks, browser caches, game libraries, and OS system footprints with risk tags and safe native reclaim commands.",
+            "inputSchema": schema(&[], &[]),
+            "annotations": read_only_annotations("Ecosystem & AI-Model Fingerprinting")
+        }),
+        json!({
             "name": "brief",
             "description": "One-shot executive brief for a directory or volume: volume health/status, optional snapshot growth rate, top classified drivers, Git summary, deduplicated reclaimable breakdown, and concrete next actions.",
             "inputSchema": schema(&[], &[
@@ -775,6 +785,18 @@ fn call_tool(name: &str, args: &Value, session: &mut SessionCache) -> Result<Val
         "drives" => {
             let rep = crate::drives::list_drives();
             crate::drives::drives_json(&rep)
+        }
+        "apps" => {
+            let (target, is_volume, engine) = resolve_target_and_engine(args)?;
+            let excludes = arg_str_list(args, "exclude");
+            let refresh = arg_bool(args, "refresh");
+            let top = arg_usize(args, "top", 25).clamp(1, 200);
+            let (res, hit, age_secs, cached_count) =
+                session.get_or_scan(&target, is_volume, engine, excludes, refresh)?;
+            let rep = crate::apps::analyze_apps(res, top);
+            let mut v = crate::apps::apps_json(&rep);
+            attach_session_meta(&mut v, hit, age_secs, cached_count);
+            v
         }
         "brief" => {
             let (target, is_volume, engine) = resolve_target_and_engine(args)?;

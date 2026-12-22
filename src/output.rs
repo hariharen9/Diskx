@@ -1851,12 +1851,21 @@ pub fn print_search(
 // cleanup
 // ---------------------------------------------------------------------------
 
-fn cleanup_entry_json(res: &ScanResult, e: &CleanupEntry) -> Value {
+fn cleanup_risk(category_id: &str) -> &'static str {
+    if category_id == "temp_cache" {
+        "regenerable"
+    } else {
+        "review"
+    }
+}
+
+fn cleanup_entry_json(res: &ScanResult, e: &CleanupEntry, risk: &'static str) -> Value {
     json!({
         "name": e.name,
         "path": e.path,
         "absolute_path": res.abs_path(e.idx).to_string_lossy(),
         "type": if e.is_dir { "directory" } else { "file" },
+        "risk": risk,
         "logical_bytes": e.logical,
         "allocated_bytes": e.allocated,
         "modified": format_filetime(e.modified),
@@ -1875,14 +1884,18 @@ pub fn cleanup_json(res: &ScanResult, rep: &CleanupReport, filter: &FileFilter) 
             "candidates": rep.total_candidates,
             "logical_bytes": rep.total_logical,
         },
-        "categories": rep.categories.iter().map(|c| json!({
-            "id": c.id,
-            "title": c.title,
-            "advice": c.advice,
-            "entries": c.entries.len(),
-            "logical_bytes": c.total_logical,
-            "items": c.entries.iter().map(|e| cleanup_entry_json(res, e)).collect::<Vec<_>>(),
-        })).collect::<Vec<_>>(),
+        "categories": rep.categories.iter().map(|c| {
+            let risk = cleanup_risk(c.id);
+            json!({
+                "id": c.id,
+                "title": c.title,
+                "risk": risk,
+                "advice": c.advice,
+                "entries": c.entries.len(),
+                "logical_bytes": c.total_logical,
+                "items": c.entries.iter().map(|e| cleanup_entry_json(res, e, risk)).collect::<Vec<_>>(),
+            })
+        }).collect::<Vec<_>>(),
     })
 }
 

@@ -6,12 +6,13 @@
 //! single fast pass over `ScanResult`.
 
 use crate::analysis::{self, SortKey};
+use crate::apps;
 use crate::folder_inspect;
 use crate::format::{self, human_count, human_size, pct, Palette};
 use crate::git_info;
 use crate::model::*;
+use crate::reclaim::{self, ReclaimSummary};
 use crate::snapshot;
-use crate::util::FileFilter;
 use serde_json::{json, Value};
 
 #[derive(Clone, Debug)]
@@ -24,22 +25,6 @@ pub struct BriefDriver {
     pub percent: f64,
     pub kind: String,
     pub risk: String,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct ReclaimableBreakdown {
-    pub regenerable_bytes: u64,
-    pub regenerable_items: u64,
-    pub stale_artifacts_bytes: u64,
-    pub stale_artifacts_items: u64,
-    pub duplicates_checked: bool,
-    pub duplicates_bytes: u64,
-    pub duplicates_groups: u64,
-    pub review_only_bytes: u64,
-    pub review_only_items: u64,
-    /// Non-overlapping total of `regenerable + stale_artifacts + duplicates`.
-    /// Never includes `review_only` (large old user files).
-    pub truly_reclaimable_bytes: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -70,7 +55,10 @@ pub struct BriefReport {
     pub git_tracked_bytes: u64,
     pub git_ignored_bytes: u64,
     pub git_dir_bytes: u64,
-    pub reclaimable: ReclaimableBreakdown,
+    pub apps_count: usize,
+    pub apps_regenerable_bytes: u64,
+    pub apps_ai_ml_bytes: u64,
+    pub reclaimable: ReclaimSummary,
     pub next_actions: Vec<String>,
     pub warnings: Vec<String>,
 }
@@ -237,60 +225,31 @@ pub fn build_brief(res: &ScanResult, top: usize, with_duplicates: bool) -> Brief
         })
         .collect();
 
-    // Reuse insights & cleanup candidates (already non-overlapping against temp/cache dirs)
+    // Reuse insights & unified deduplicated reclaim engine
     let ins = analysis::insights(res);
-    let empty_filter = FileFilter::default();
-    let cleanup = analysis::cleanup_candidates(res, &empty_filter, 50);
-
-    let mut reclaimable = ReclaimableBreakdown::default();
-    for cat in &cleanup.categories {
-        match cat.id {
-            "temp_cache" => {
-                reclaimable.regenerable_bytes = reclaimable
-                    .regenerable_bytes
-                    .saturating_add(cat.total_logical);
-                reclaimable.regenerable_items += cat.entries.len() as u64;
-            }
-            "old_logs" | "old_installers" | "crash_dumps" => {
-                reclaimable.stale_artifacts_bytes = reclaimable
-                    .stale_artifacts_bytes
-                    .saturating_add(cat.total_logical);
-                reclaimable.stale_artifacts_items += cat.entries.len() as u64;
-            }
-            "large_old_files" => {
-                reclaimable.review_only_bytes = reclaimable
-                    .review_only_bytes
-                    .saturating_add(cat.total_logical);
-                reclaimable.review_only_items += cat.entries.len() as u64;
-            }
-            _ => {}
-        }
-    }
-
-    if with_duplicates {
-        let dup_filter = FileFilter {
-            min_size: Some(1024 * 1024),
-            ..Default::default()
-        };
-        let dups = analysis::find_duplicates(res, &dup_filter, None);
-        reclaimable.duplicates_checked = true;
-        reclaimable.duplicates_bytes = dups.total_wasted;
-        reclaimable.duplicates_groups = dups.groups.len() as u64;
-    }
-
-    reclaimable.truly_reclaimable_bytes = reclaimable
-        .regenerable_bytes
-        .saturating_add(reclaimable.stale_artifacts_bytes)
-        .saturating_add(reclaimable.duplicates_bytes);
+    let reclaimable = reclaim::compute_reclaim(res, with_duplicates);
+    let apps_rep = apps::analyze_apps(res, 0);
+    let apps_ai_ml_bytes = apps_rep
+        .categories
+        .iter()
+        .find(|c| c.category == "ai_ml")
+        .map(|c| c.logical_bytes)
+        .unwrap_or(0);
 
     // Git summary (read-only)
     let git = git_info::analyze_git_repos(res, 5);
 
     // Concrete, safe, read-only next actions
     let mut next_actions: Vec<String> = Vec::new();
+    if !apps_rep.findings.is_empty() {
+        next_actions.push(format!(
+            "Inspect {} detected ecosystem/AI cache item(s) via `diskx apps`",
+            apps_rep.findings.len()
+        ));
+    }
     if reclaimable.regenerable_bytes > 0 {
         next_actions.push(format!(
-            "Review {} in temp/cache/build directories via `diskx cleanup`",
+            "Review {} in deduplicated regenerable caches/builds via `diskx cleanup`",
             human_size(reclaimable.regenerable_bytes)
         ));
     }
@@ -366,6 +325,9 @@ pub fn build_brief(res: &ScanResult, top: usize, with_duplicates: bool) -> Brief
         git_tracked_bytes: git.totals_tracked.logical_bytes,
         git_ignored_bytes: git.totals_ignored.logical_bytes,
         git_dir_bytes: git.totals_git_dir.logical_bytes,
+        apps_count: apps_rep.findings.len(),
+        apps_regenerable_bytes: apps_rep.regenerable_bytes,
+        apps_ai_ml_bytes,
         reclaimable,
         next_actions,
         warnings: m.warnings.clone(),
@@ -419,18 +381,12 @@ pub fn brief_json(b: &BriefReport) -> Value {
             "ignored_bytes": b.git_ignored_bytes,
             "git_dir_bytes": b.git_dir_bytes,
         },
-        "reclaimable": {
-            "truly_reclaimable_bytes": b.reclaimable.truly_reclaimable_bytes,
-            "regenerable_bytes": b.reclaimable.regenerable_bytes,
-            "regenerable_items": b.reclaimable.regenerable_items,
-            "stale_artifacts_bytes": b.reclaimable.stale_artifacts_bytes,
-            "stale_artifacts_items": b.reclaimable.stale_artifacts_items,
-            "duplicates_checked": b.reclaimable.duplicates_checked,
-            "duplicates_bytes": b.reclaimable.duplicates_bytes,
-            "duplicates_groups": b.reclaimable.duplicates_groups,
-            "review_only_bytes": b.reclaimable.review_only_bytes,
-            "review_only_items": b.reclaimable.review_only_items,
+        "apps": {
+            "count": b.apps_count,
+            "regenerable_bytes": b.apps_regenerable_bytes,
+            "ai_ml_bytes": b.apps_ai_ml_bytes,
         },
+        "reclaimable": reclaim::reclaim_json(&b.reclaimable),
         "next_actions": b.next_actions,
         "warnings": b.warnings,
     })

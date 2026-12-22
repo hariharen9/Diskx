@@ -9,10 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Ecosystem & AI-model fingerprinting** (`diskx apps` / `diskx caches`, MCP `apps` tool): detects HuggingFace, Ollama, LM Studio, PyTorch, pip/uv, loose `.gguf`/`.safetensors`/`.ckpt`/`.onnx`/`.pth` weights, Cargo/`target`, npm/pnpm/yarn/`node_modules`, Python venv/caches, Go, Gradle, Maven, NuGet, Xcode, Android AVDs, Docker, WSL2/VM disks, browser caches, Steam, and Windows system files — with `risk` tags and safe native reclaim commands (advisory only).
+- **Deduplicated reclaimable math + risk tags** (`src/reclaim.rs`): unified non-overlapping accounting shared by `brief` (including `double_count_avoided_bytes` and `top_items`), plus explicit `risk` tags (`regenerable` / `review`) across `cleanup`, `apps`, `brief`, and `folder`.
 - **Mounted drives overview** (`diskx drives`, MCP `drives` tool): cross-platform enumeration of mounted drives/volumes with capacity, used/free bytes, filesystem type, cluster geometry, and NTFS `$MFT` engine availability.
 - **One-shot executive brief** (`diskx brief [--with-duplicates]`, MCP `brief` tool): single round-trip digest combining volume health/status, optional snapshot-based growth rate & runway, classified top drivers, Git repo summary, deduplicated reclaimable breakdown, and read-only next actions.
 - **Folder forensics** (`diskx folder <dir>`, `diskx inspect <dir>`, MCP `folder` tool): semantic classification (`kind`), `risk` tag, evidence signals, dormancy detection, content category mix, cloud/sparse/compressed anomalies, nested Git repos, and nested caches.
-- MCP server now exposes **17** read-only tools.
+- MCP server now exposes **18** read-only tools.
 
 ## [0.5.1] - 2026-12-21
 
