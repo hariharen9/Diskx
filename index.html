@@ -2218,7 +2218,7 @@
                     <h2>Agents ask. DiskX answers. Nothing changes.</h2>
                     <p class="lead">
                         <code>diskx mcp</code> is a stdio MCP server speaking
-                        newline-delimited JSON-RPC 2.0, with 14 tools, an
+                        newline-delimited JSON-RPC 2.0, with 17 tools, an
                         in-memory session cache, read-only annotations and no
                         way to delete or modify user files. Run
                         <code>diskx mcp --guide</code> for setup help. Works
@@ -2249,14 +2249,16 @@
                             <h3>Abbreviated JSON-RPC transcript</h3>
                             <div class="term" id="wire">
                                 <div class="th">stdio · read-only by default</div>
-                                <pre><span class="wl"><span class="c1">→</span> tools/list</span><span class="wl"><span class="c2">←</span> 14 tools (scan, file, git, diff, …)</span><span class="wl"><span class="c1">→</span> tools/call <span class="mu">git</span></span><span class="wl"><span class="c2">←</span> diskx/v1 JSON <span class="mu">(session_cache hit)</span></span></pre>
+                                <pre><span class="wl"><span class="c1">→</span> tools/list</span><span class="wl"><span class="c2">←</span> 17 tools (drives, brief, folder, …)</span><span class="wl"><span class="c1">→</span> tools/call <span class="mu">brief</span></span><span class="wl"><span class="c2">←</span> diskx/v1 JSON <span class="mu">(session_cache hit)</span></span></pre>
                             </div>
                         </div>
                     </div>
                     <div class="tg" aria-label="Available MCP tools">
                         <div class="tg-box">
-                            <h4>Explore · 6</h4>
+                            <h4>Explore · 8</h4>
                             <div class="tg-chips">
+                                <code>drives</code>
+                                <code>brief</code>
                                 <code>scan</code>
                                 <code>folders</code>
                                 <code>largest</code>
@@ -2264,17 +2266,18 @@
                                 <code>search</code>
                                 <code>empty</code>
                             </div>
-                            <p>Orient fast, rank storage, and search by substring or glob.</p>
+                            <p>Orient in one call, rank storage, and search by substring or glob.</p>
                         </div>
                         <div class="tg-box">
-                            <h4>Forensics · 4</h4>
+                            <h4>Forensics · 5</h4>
                             <div class="tg-chips">
+                                <code>folder</code>
                                 <code>file</code>
                                 <code>git</code>
                                 <code>diff</code>
                                 <code>duplicates</code>
                             </div>
-                            <p>Single-file MFT/ADS/xattrs, tracked vs. ignored repos, auto diffs, BLAKE3 dupes.</p>
+                            <p>Folder &amp; single-file forensics, tracked vs. ignored repos, auto diffs, BLAKE3 dupes.</p>
                         </div>
                         <div class="tg-box">
                             <h4>Insights &amp; Cache · 4</h4>
@@ -2558,7 +2561,7 @@
                                 </tr>
                                 <tr>
                                     <td>Built-in MCP server</td>
-                                    <td class="dx">Yes, 14 tools (cached)</td>
+                                    <td class="dx">Yes, 17 tools (cached)</td>
                                     <td>—</td>
                                     <td>—</td>
                                     <td>—</td>
@@ -2681,7 +2684,7 @@
                             <summary>What is MCP?</summary>
                             <p>
                                 Model Context Protocol lets AI clients call
-                                tools. <code>diskx mcp</code> exposes 14 tools
+                                tools. <code>diskx mcp</code> exposes 17 tools
                                 with an in-memory session cache so assistants
                                 can inspect your storage, single files, Git
                                 repos and diffs without deleting user files. Run
@@ -3148,7 +3151,7 @@
                     n: "mcp",
                     h: out(
                         "diskx mcp --guide",
-                        `<span class="c1">DiskX MCP Server</span> · 14 tools · in-memory session cache
+                        `<span class="c1">DiskX MCP Server</span> · 17 tools · in-memory session cache
 <span class="mu">Waiting for JSON-RPC messages on stdin… (Ctrl+C to exit)</span>`,
                         "diskx mcp\ndiskx mcp --guide\ndiskx mcp --print-config",
                     ),
@@ -3443,7 +3446,7 @@
                     [
                         "Agents cannot safely look at your disk",
                         "Handing an agent a shell and a delete-capable tool to find big files is a lot of trust.",
-                        "diskx mcp is a stdio MCP server with 14 tools, an in-memory session cache, and a beginner setup guide (`diskx mcp --guide`). diskx prompt prints a ready-to-paste guide, and AGENTS.md covers coding agents.",
+                        "diskx mcp is a stdio MCP server with 17 tools, an in-memory session cache, and a beginner setup guide (`diskx mcp --guide`). diskx prompt prints a ready-to-paste guide, and AGENTS.md covers coding agents.",
                         "diskx mcp",
                     ],
                     [

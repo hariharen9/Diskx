@@ -197,8 +197,20 @@ pub fn print_guide(to_stderr: bool) {
         pal.gray("VS Code:     ")
     ));
 
-    out.push_str(&format!("  {}\n", pal.bold("Available tools (14)")));
+    out.push_str(&format!("  {}\n", pal.bold("Available tools (17)")));
     let tools = [
+        (
+            "drives",
+            "List mounted drives/volumes with free space, FS, and MFT status",
+        ),
+        (
+            "brief",
+            "One-shot executive digest: health, drivers, git, deduplicated reclaim",
+        ),
+        (
+            "folder",
+            "Deep folder forensics: kind, risk, dormancy, mix, nested repos/caches",
+        ),
         (
             "scan",
             "Summary totals, largest dirs/files, extensions (cached in memory)",
@@ -487,6 +499,31 @@ fn schema(required: &[&str], extra: &[(&str, Value)]) -> Value {
 fn tool_definitions() -> Vec<Value> {
     vec![
         json!({
+            "name": "drives",
+            "description": "List all mounted drives/volumes with capacity, used/free bytes, filesystem type, cluster geometry, and NTFS $MFT engine availability.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "compact": {"type": "boolean", "description": "Omit verbose/redundant fields to save context tokens (default false)"}
+                }
+            },
+            "annotations": read_only_annotations("List Mounted Drives")
+        }),
+        json!({
+            "name": "brief",
+            "description": "One-shot executive brief for a directory or volume: volume health/status, optional snapshot growth rate, top classified drivers, Git summary, deduplicated reclaimable breakdown, and concrete next actions.",
+            "inputSchema": schema(&[], &[
+                ("with_duplicates", json!({"type": "boolean", "description": "Include BLAKE3 duplicate detection (min 1MB) in reclaim math (default false)"}))
+            ]),
+            "annotations": read_only_annotations("Executive Brief")
+        }),
+        json!({
+            "name": "folder",
+            "description": "Deep read-only forensics for a single directory: semantic kind, risk tag, evidence signals, dormancy, category mix, storage anomalies (cloud/sparse/compressed), nested Git repos, nested caches, and top entries/files.",
+            "inputSchema": schema(&[], &[]),
+            "annotations": read_only_annotations("Inspect Folder")
+        }),
+        json!({
             "name": "scan",
             "description": "Analyse a directory or volume and return totals, counts, largest directories/files, extensions and warnings. Cached in memory so follow-up calls are instant.",
             "inputSchema": schema(&[], &[]),
@@ -734,6 +771,35 @@ fn call_tool(name: &str, args: &Value, session: &mut SessionCache) -> Result<Val
             };
             let rep = crate::snapshot::diff_snapshots(&before, &after, top, min_delta);
             crate::snapshot::diff_json(&rep)
+        }
+        "drives" => {
+            let rep = crate::drives::list_drives();
+            crate::drives::drives_json(&rep)
+        }
+        "brief" => {
+            let (target, is_volume, engine) = resolve_target_and_engine(args)?;
+            let excludes = arg_str_list(args, "exclude");
+            let refresh = arg_bool(args, "refresh");
+            let top = arg_usize(args, "top", 5).clamp(1, 50);
+            let with_duplicates = arg_bool(args, "with_duplicates");
+            let (res, hit, age_secs, cached_count) =
+                session.get_or_scan(&target, is_volume, engine, excludes, refresh)?;
+            let rep = crate::brief::build_brief(res, top, with_duplicates);
+            let mut v = crate::brief::brief_json(&rep);
+            attach_session_meta(&mut v, hit, age_secs, cached_count);
+            v
+        }
+        "folder" => {
+            let (target, is_volume, engine) = resolve_target_and_engine(args)?;
+            let excludes = arg_str_list(args, "exclude");
+            let refresh = arg_bool(args, "refresh");
+            let top = arg_usize(args, "top", 10).clamp(1, 100);
+            let (res, hit, age_secs, cached_count) =
+                session.get_or_scan(&target, is_volume, engine, excludes, refresh)?;
+            let rep = crate::folder_inspect::inspect_folder(res, top);
+            let mut v = crate::folder_inspect::folder_profile_json(&rep);
+            attach_session_meta(&mut v, hit, age_secs, cached_count);
+            v
         }
         "git" => {
             let (target, is_volume, engine) = resolve_target_and_engine(args)?;

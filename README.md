@@ -15,6 +15,9 @@
 DiskX tells you what is consuming storage fast, and makes that knowledge usable by both humans and AI agents. On Windows NTFS volumes it reads the Master File Table (`$MFT`) directly (the technique behind WizTree) instead of walking directories, reconstructs the full directory hierarchy, and reports logical vs. allocated sizes. When raw volume access is unavailable (not elevated, non-NTFS), or on **macOS and Linux**, it uses a fast parallel portable scanner and tells you exactly which engine was used. The portable engine on Unix reads allocated sizes from filesystem block counts (sparse-aware), detects hard links via device+inode, and never follows symlinks.
 
 ```powershell
+diskx drives                           # all mounted drives, free space & MFT status
+diskx brief                            # one-shot executive brief (deduplicated reclaim)
+diskx folder .                         # deep folder forensics (kind, risk, mix, caches)
 diskx                                  # storage summary
 diskx Cargo.toml                       # deep single-file inspection
 diskx diff                             # what changed? (auto-saves rolling baseline)
@@ -22,11 +25,11 @@ diskx git                              # tracked vs gitignored vs .git storage
 diskx search "*.zip"                   # find files fast
 diskx cleanup                          # read-only cleanup candidates
 diskx report -o report.html            # shareable HTML report with interactive treemap
-diskx mcp                              # MCP server for AI agents (14 tools, session cache)
+diskx mcp                              # MCP server for AI agents (17 tools, session cache)
 diskx explore                          # interactive TUI with treemap
 ```
 
-**Why "for the AI era"?** DiskX ships machine-readable **JSON, YAML and CSV** (plus token-efficient **`--compact`**), a built-in **MCP server** (`diskx mcp`) exposing 14 tools with an **in-memory session cache** and beginner setup guide (`--guide` / `--print-config`), **deep single-file inspection** (`diskx <file>`), **automatic diff history** (`diskx diff`), **Git repo storage breakdown** (`diskx git`), self-contained **HTML reports** with an interactive treemap, and a strict non-destructive safety model so agents can investigate storage without risking user data.
+**Why "for the AI era"?** DiskX ships machine-readable **JSON, YAML and CSV** (plus token-efficient **`--compact`**), a built-in **MCP server** (`diskx mcp`) exposing 17 tools with an **in-memory session cache** and beginner setup guide (`--guide` / `--print-config`), a **one-shot executive brief** (`diskx brief`), **mounted drives overview** (`diskx drives`), **folder forensics** (`diskx folder` / `diskx inspect <dir>`), **deep single-file inspection** (`diskx <file>`), **automatic diff history** (`diskx diff`), **Git repo storage breakdown** (`diskx git`), self-contained **HTML reports** with an interactive treemap, and a strict non-destructive safety model so agents can investigate storage without risking user data.
 
 ---
 
@@ -42,11 +45,14 @@ diskx explore                          # interactive TUI with treemap
 - **Rich analysis**: largest files, ranked directories, extension breakdown, staged duplicate detection (size → 64 KB prefix hash → full BLAKE3), empty files/directories (including nested empty directories), storage insights (large, old and cold files, temp/cache/build dirs, size and age distributions), directory tree.
 - **Search & targeting**: `diskx search <pattern>` (substring or glob over names and paths), plus `--exclude`, `--filter`, `--extension`, `--min-size`, `--max-size`, `--older-than`, `--newer-than` across commands.
 - **Cleanup intelligence (read-only)**: `diskx cleanup` groups cleanup candidates (temp/cache/build dirs, large/old logs, old installers, crash dumps, large old files) with reasons and sizes. Nothing is ever deleted; an opt-in `--export-script` writes a reviewable script that moves chosen items to the Recycle Bin / trash.
-- **Deep single-file inspection** (`diskx <file>` / `diskx file` / `diskx inspect`): exact on-disk allocated/compressed size (`GetCompressedFileSizeW` on Windows, `st_blocks` on Unix), hard-link paths, NTFS alternate data streams (incl. `:Zone.Identifier` preview) / Unix `xattrs`, elevated NTFS `$MFT` record internals (resident vs extents/fragmentation), cloud placeholder/sparse/compressed flags, magic-byte content sniffing (incl. GGUF/Safetensors/VHDX), extension mismatch warnings, text encoding/line endings, and BLAKE3 hash.
+- **Mounted drives overview** (`diskx drives`): cross-platform table of all mounted drives/volumes with capacity, used/free bytes, filesystem type, cluster geometry, and NTFS `$MFT` engine availability.
+- **One-shot executive brief** (`diskx brief [--with-duplicates]`): single round-trip digest combining volume health/status, optional snapshot growth rate & runway, classified top drivers, Git repo summary, **deduplicated** reclaimable breakdown (keeping `review_only` large old files separate), and concrete read-only next actions.
+- **Folder forensics** (`diskx folder <dir>` / `diskx inspect <dir>`): semantic classification (`kind`), `risk` tag (`regenerable`, `review`, `user_data`, `system_critical`), evidence signals, dormancy detection, content category mix, storage anomalies (cloud/sparse/compressed), nested Git repos, and nested caches.
+- **Deep single-file inspection** (`diskx <file>` / `diskx file` / `diskx inspect <file>`): exact on-disk allocated/compressed size (`GetCompressedFileSizeW` on Windows, `st_blocks` on Unix), hard-link paths, NTFS alternate data streams (incl. `:Zone.Identifier` preview) / Unix `xattrs`, elevated NTFS `$MFT` record internals (resident vs extents/fragmentation), cloud placeholder/sparse/compressed flags, magic-byte content sniffing (incl. GGUF/Safetensors/VHDX), extension mismatch warnings, text encoding/line endings, and BLAKE3 hash.
 - **Automatic time & change intelligence** (`diskx diff` / `diskx snapshot`): run `diskx diff` with zero setup: first run shows recent-activity (mtime) forensics and auto-saves a rolling baseline; later runs diff against the latest snapshot, pinpoint non-overlapping growing **culprits**, and rotate the newest 10 auto-snapshots per target. Manual `snapshot save|list|delete` is also available.
 - **Git repository storage breakdown** (`diskx git`): auto-detects Git repositories (single repo or multi-repo workspace) from the in-memory index and classifies `tracked`, `ignored`, `untracked`, and `.git` sizes with top ignored directories and zero extra `stat()` calls.
 - **Scriptable output**: stable `diskx/v1` JSON and YAML for every command (including **`diskx tree --json/--yaml`**), token-efficient **`--compact`** mode, self-contained **HTML reports** with an interactive proportional treemap (`diskx report`), full entry-level CSV export (`--csv FILE` or `-` for stdout), shell completions.
-- **AI & agent ready**: built-in **MCP stdio server** (`diskx mcp`) with 14 tools, an **in-memory session cache** (`scan` once, query many), read-only `annotations`, `compact: true` / `refresh: true`, and `--guide` / `--print-config`; `diskx prompt` prints a ready-to-use agent guide; `AGENTS.md` documents usage for coding agents.
+- **AI & agent ready**: built-in **MCP stdio server** (`diskx mcp`) with 17 tools, an **in-memory session cache** (`scan` once, query many), read-only `annotations`, `compact: true` / `refresh: true`, and `--guide` / `--print-config`; `diskx prompt` prints a ready-to-use agent guide; `AGENTS.md` documents usage for coding agents.
 - **Interactive TUI** (`diskx explore`): directory explorer with sorting, live search, extension filter, metadata popup, open in file manager, rescan, largest-files view, extension view and a proportional terminal **treemap**.
 - **Read-only by design**: DiskX never deletes or modifies files.
 
@@ -160,6 +166,9 @@ diskx explore ~/Downloads
 ```text
 diskx [PATH]                     Summary report for a directory, or deep inspection if PATH is a file
 diskx scan [PATH]                Same as above; supports --volume C: (Windows) or --volume / (Unix)
+diskx drives                     List mounted drives/volumes with free space, FS, and MFT status
+diskx brief [PATH]               One-shot executive brief (health, drivers, git, deduplicated reclaim)
+diskx folder [PATH]              Deep folder forensics (kind, risk, dormancy, mix, nested repos/caches)
 diskx file <FILE>                Deep single-file inspection (alias: inspect; --hash / --no-hash / --no-mft)
 diskx largest [N] [PATH]         Largest files (N is a shortcut for --top N)
 diskx folders [PATH]             Directories ranked by descendant size
@@ -178,7 +187,7 @@ diskx search <pattern> [PATH]    Search files/dirs by substring or glob (*, ?)
 diskx cleanup [PATH]             Read-only cleanup candidates + optional --export-script FILE
 diskx report [PATH] -o FILE      Self-contained HTML report with interactive treemap (--open to launch)
 diskx prompt [--format json]     Print a ready-to-use prompt/guide for AI agents
-diskx mcp [--guide|--print-config] Run a stdio MCP server for AI agents (14 tools, session cache)
+diskx mcp [--guide|--print-config] Run a stdio MCP server for AI agents (17 tools, session cache)
 diskx completions <shell>        Generate shell completions (bash, zsh, fish, powershell, elvish)
 ```
 
@@ -500,7 +509,10 @@ src/
 ├── output.rs        Human tables, JSON/YAML documents, CSV writer
 ├── report.rs        Self-contained HTML report generator
 ├── prompt.rs        Ready-to-use AI agent prompt/guide
-├── mcp.rs           Stdio MCP server (14 tools, in-memory session cache, --guide)
+├── mcp.rs           Stdio MCP server (17 tools, in-memory session cache, --guide)
+├── drives.rs        Cross-platform mounted drives/volumes overview & NTFS MFT status
+├── brief.rs         One-shot executive brief (health, drivers, git, deduplicated reclaim)
+├── folder_inspect.rs Deep single-directory forensics (kind, risk, dormancy, mix, caches)
 ├── inspect.rs       Deep single-file forensics (ADS/xattrs, MFT, magic bytes, BLAKE3)
 ├── snapshot.rs      Automatic `.dxsnap` snapshots, diff engine, recent-activity fallback
 ├── git_info.rs      Git repository storage breakdown (tracked/ignored/untracked/.git)

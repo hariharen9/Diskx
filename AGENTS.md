@@ -51,10 +51,13 @@ Helpful setup commands for humans:
 - `diskx mcp --guide` — beginner-friendly setup instructions
 - `diskx mcp --print-config` — print only the JSON snippet above
 
-### Exposed MCP tools (14)
+### Exposed MCP tools (17)
 
 | Tool | Purpose | Annotations |
 |---|---|---|
+| `drives` | Mounted drives/volumes with capacity, free space, filesystem, and NTFS MFT status | `readOnlyHint: true` |
+| `brief` | One-shot executive digest: health, growth rate, classified drivers, git, deduplicated reclaim | `readOnlyHint: true` |
+| `folder` | Deep folder forensics: kind, risk, evidence signals, dormancy, mix, nested repos/caches | `readOnlyHint: true` |
 | `scan` | Summary totals, counts, largest dirs/files, extensions (caches index in memory) | `readOnlyHint: true` |
 | `search` | Substring or glob search over names/paths (`pattern` required, `type: file\|dir\|any`) | `readOnlyHint: true` |
 | `largest` | Top files by logical or allocated size | `readOnlyHint: true` |
@@ -76,6 +79,9 @@ Helpful setup commands for humans:
 
 ```powershell
 # Summary & discovery
+diskx drives --json --compact                  # all mounted drives & MFT status
+diskx brief [path] --json --compact [--with-duplicates]  # one-shot executive digest
+diskx folder <dir> --json --compact            # deep folder forensics (or `diskx inspect <dir>`)
 diskx scan <path> --json --compact --top 10 --no-progress --color never
 diskx folders <path> --json --compact --depth 2 --top 15
 diskx largest <path> --json --compact --top 20 [--min-size 100MB]
@@ -124,9 +130,11 @@ diskx prompt [--format json] [--copy]          # print or copy this AI agent gui
 
 ## Recommended agent workflow
 
-1. **Orient:** Call `scan` (with `compact: true`, `top: 10`) to see totals, engine, warnings, top
-   directories, files, and extensions.
+1. **Orient:** Call `drives` (to pick a target volume & check MFT availability) and `brief`
+   (with `compact: true`) for a one-shot executive digest — or `scan` (`top: 10`) for raw totals.
 2. **Investigate:**
+   - *"What is this folder?"* → `folder` (semantic `kind`, `risk`, dormancy, category mix, nested
+     repos/caches, cloud/sparse anomalies).
    - *"What ate my disk?"* → `diff` (pinpoints non-overlapping `culprits`, or falls back to recent
      mtime activity if no baseline exists yet).
    - *"Why is my dev folder huge?"* → `git` (separates `tracked` code from `ignored` build bloat

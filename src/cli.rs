@@ -40,6 +40,12 @@ pub enum Cmd {
     Explore(ExploreCmd),
     /// Show volume/filesystem information and engine availability
     Info(InfoCmd),
+    /// List all mounted drives/volumes with free space, filesystem, and NTFS MFT status
+    Drives(DrivesCmd),
+    /// One-shot executive brief (health, drivers, git, deduplicated reclaimable space, next actions)
+    Brief(BriefCmd),
+    /// Deep read-only forensics for a single directory (classification, risk, mix, caches, dormancy)
+    Folder(FolderCmd),
     /// Inspect a single file in depth (metadata, on-disk size, links, ADS/xattrs, magic bytes, BLAKE3)
     File(FileCmd),
     /// Manage the metadata cache
@@ -276,6 +282,31 @@ pub struct InfoCmd {
     /// Colour output: auto, always, never
     #[arg(long, value_enum, default_value_t = ColorArg::Auto)]
     pub color: ColorArg,
+}
+
+#[derive(Args, Debug)]
+pub struct DrivesCmd {
+    #[command(flatten)]
+    pub out: OutputArgs,
+}
+
+#[derive(Args, Debug)]
+pub struct BriefCmd {
+    #[command(flatten)]
+    pub scan: ScanArgs,
+    /// Include duplicate-file detection (BLAKE3, min 1MB) in reclaimable math
+    #[arg(long)]
+    pub with_duplicates: bool,
+    #[command(flatten)]
+    pub out: OutputArgs,
+}
+
+#[derive(Args, Debug)]
+pub struct FolderCmd {
+    #[command(flatten)]
+    pub scan: ScanArgs,
+    #[command(flatten)]
+    pub out: OutputArgs,
 }
 
 #[derive(Args, Debug)]
@@ -526,6 +557,9 @@ pub fn preprocess_args(args: Vec<String>) -> Vec<String> {
         "explore",
         "tui",
         "info",
+        "drives",
+        "brief",
+        "folder",
         "file",
         "inspect",
         "cache",
@@ -545,7 +579,13 @@ pub fn preprocess_args(args: Vec<String>) -> Vec<String> {
             "ext" => "extensions",
             "dupes" => "duplicates",
             "tui" => "explore",
-            "inspect" => "file",
+            "inspect" => {
+                if rest.len() >= 2 && std::path::Path::new(&rest[1]).is_dir() {
+                    "folder"
+                } else {
+                    "file"
+                }
+            }
             other => other,
         };
         let mut out = vec![prog, cmd.to_string()];

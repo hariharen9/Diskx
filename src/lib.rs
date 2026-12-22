@@ -1,7 +1,10 @@
 pub mod analysis;
+pub mod brief;
 pub mod cache;
 pub mod cli;
+pub mod drives;
 pub mod errors;
+pub mod folder_inspect;
 pub mod format;
 pub mod git_info;
 pub mod inspect;

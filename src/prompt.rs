@@ -20,13 +20,16 @@ scanner on macOS, Linux, and non-elevated Windows).
 ## Prefer the MCP server when available
 Run `diskx mcp` (stdio JSON-RPC 2.0). It keeps an **in-memory session cache** so follow-up queries
 are instant (`refresh: true` to rescan, `compact: true` to save tokens).
-Tools (14): `scan`, `search`, `largest`, `folders`, `extensions`, `duplicates`, `empty`,
-`insights`, `cleanup`, `file`, `git`, `diff`, `snapshot`, `session`.
+Tools (17): `drives`, `brief`, `folder`, `scan`, `search`, `largest`, `folders`, `extensions`,
+`duplicates`, `empty`, `insights`, `cleanup`, `file`, `git`, `diff`, `snapshot`, `session`.
 Humans can run `diskx mcp --guide` for setup help or `diskx mcp --print-config` for the JSON.
 
 ## Recommended workflow
-1. Orient: `diskx scan <path> --json --compact --top 10`
+1. Orient in one call: `diskx drives --json --compact` (all drives & MFT status),
+   `diskx brief <path> --json --compact` (health, top classified drivers, git summary,
+   deduplicated reclaimable total, next actions), or `diskx scan <path> --json --compact --top 10`
 2. Investigate based on the question:
+   - What is this folder? -> `diskx folder <dir> --json --compact` (or `diskx inspect <dir>`)
    - What ate my disk? -> `diskx diff [path] --json --compact` (recent-activity fallback on first
      run, exact before/after diff with non-overlapping `culprits` thereafter)
    - Dev / repo bloat?  -> `diskx git [path] --json --compact` (tracked vs gitignored vs `.git`)

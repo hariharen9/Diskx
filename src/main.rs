@@ -3,8 +3,8 @@ use diskx::cli::*;
 use diskx::format::{human_size, now_unix, Palette};
 use diskx::model::*;
 use diskx::{
-    analysis, cache, format, git_info, inspect, mcp, output, prompt, report, scan, snapshot, tui,
-    util,
+    analysis, brief, cache, drives, folder_inspect, format, git_info, inspect, mcp, output, prompt,
+    report, scan, snapshot, tui, util,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -39,6 +39,9 @@ fn run(cli: Cli) -> Result<(), String> {
         Cmd::Tree(c) => cmd_tree(c),
         Cmd::Explore(c) => cmd_explore(c),
         Cmd::Info(c) => cmd_info(c),
+        Cmd::Drives(c) => cmd_drives(c),
+        Cmd::Brief(c) => cmd_brief(c),
+        Cmd::Folder(c) => cmd_folder(c),
         Cmd::File(c) => cmd_file(c),
         Cmd::Cache(c) => cmd_cache(c),
         Cmd::Snapshot(c) => cmd_snapshot(c),
@@ -503,6 +506,54 @@ fn cmd_prompt(c: PromptCmd) -> Result<(), String> {
 fn cmd_completions(c: CompletionsCmd) -> Result<(), String> {
     let mut cmd = Cli::command();
     clap_complete::generate(c.shell, &mut cmd, "diskx", &mut std::io::stdout());
+    Ok(())
+}
+
+fn cmd_drives(c: DrivesCmd) -> Result<(), String> {
+    let pal = Palette::new(c.out.color.into());
+    let rep = drives::list_drives();
+    if c.out.json || c.out.yaml {
+        let v = drives::drives_json(&rep);
+        return emit_structured(&v, &c.out);
+    }
+    drives::print_drives(&rep, &pal);
+    Ok(())
+}
+
+fn cmd_brief(c: BriefCmd) -> Result<(), String> {
+    let pal = Palette::new(c.out.color.into());
+    let res = do_scan(&c.scan)?;
+    let csv_stdout = export_csv_if(&res, &c.out)?;
+    let top = if c.scan.top == 20 { 5 } else { c.scan.top };
+    let rep = brief::build_brief(&res, top, c.with_duplicates);
+    if c.out.json || c.out.yaml {
+        if csv_stdout {
+            return Err("cannot write both structured output and --csv - to stdout".into());
+        }
+        let v = brief::brief_json(&rep);
+        return emit_structured(&v, &c.out);
+    }
+    if !csv_stdout {
+        brief::print_brief(&rep, &pal);
+    }
+    Ok(())
+}
+
+fn cmd_folder(c: FolderCmd) -> Result<(), String> {
+    let pal = Palette::new(c.out.color.into());
+    let res = do_scan(&c.scan)?;
+    let csv_stdout = export_csv_if(&res, &c.out)?;
+    let rep = folder_inspect::inspect_folder(&res, c.scan.top);
+    if c.out.json || c.out.yaml {
+        if csv_stdout {
+            return Err("cannot write both structured output and --csv - to stdout".into());
+        }
+        let v = folder_inspect::folder_profile_json(&rep);
+        return emit_structured(&v, &c.out);
+    }
+    if !csv_stdout {
+        folder_inspect::print_folder_profile(&rep, &pal);
+    }
     Ok(())
 }
 

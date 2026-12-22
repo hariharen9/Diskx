@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Mounted drives overview** (`diskx drives`, MCP `drives` tool): cross-platform enumeration of mounted drives/volumes with capacity, used/free bytes, filesystem type, cluster geometry, and NTFS `$MFT` engine availability.
+- **One-shot executive brief** (`diskx brief [--with-duplicates]`, MCP `brief` tool): single round-trip digest combining volume health/status, optional snapshot-based growth rate & runway, classified top drivers, Git repo summary, deduplicated reclaimable breakdown, and read-only next actions.
+- **Folder forensics** (`diskx folder <dir>`, `diskx inspect <dir>`, MCP `folder` tool): semantic classification (`kind`), `risk` tag, evidence signals, dormancy detection, content category mix, cloud/sparse/compressed anomalies, nested Git repos, and nested caches.
+- MCP server now exposes **17** read-only tools.
+
 ## [0.5.1] - 2026-12-21
 
 ### Changed
