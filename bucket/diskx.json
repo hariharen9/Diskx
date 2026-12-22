@@ -1,12 +1,12 @@
 {
-    "version": "0.5.1",
+    "version": "1.0.0",
     "description": "High-performance filesystem intelligence CLI with NTFS MFT scanning and a portable fallback.",
     "homepage": "https://github.com/hariharen9/Diskx",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/hariharen9/Diskx/releases/download/v0.5.1/diskx.exe",
-            "hash": "9a7c31dad3ee8cae4357b892981394a37dc81c959c12885b1453af068f65fae4"
+            "url": "https://github.com/hariharen9/Diskx/releases/download/v1.0.0/diskx.exe",
+            "hash": "20c072ed86a0e2d552ba5cd8306310c00a58126a3ebe2cf392e2e1641670d4d2"
         }
     },
     "bin": "diskx.exe",
