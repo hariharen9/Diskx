@@ -3,8 +3,8 @@ use diskx::cli::*;
 use diskx::format::{human_size, now_unix, Palette};
 use diskx::model::*;
 use diskx::{
-    analysis, apps, brief, cache, drives, folder_inspect, format, git_info, inspect, mcp, output,
-    prompt, report, scan, snapshot, tui, util,
+    analysis, apps, brief, cache, drives, folder_inspect, format, git_info, health, inspect, mcp,
+    origins, output, prompt, recent, report, scan, snapshot, tui, util,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -48,6 +48,9 @@ fn run(cli: Cli) -> Result<(), String> {
         Cmd::Snapshot(c) => cmd_snapshot(c),
         Cmd::Diff(c) => cmd_diff(c),
         Cmd::Git(c) => cmd_git(c),
+        Cmd::Origins(c) => cmd_origins(c),
+        Cmd::Recent(c) => cmd_recent(c),
+        Cmd::Health(c) => cmd_health(c),
         Cmd::Search(c) => cmd_search(c),
         Cmd::Cleanup(c) => cmd_cleanup(c),
         Cmd::Report(c) => cmd_report(c),
@@ -769,6 +772,62 @@ fn cmd_git(c: GitCmd) -> Result<(), String> {
     }
     if !csv_stdout {
         git_info::print_git_report(&rep, &pal);
+    }
+    Ok(())
+}
+
+fn cmd_origins(c: OriginsCmd) -> Result<(), String> {
+    let pal = Palette::new(c.out.color.into());
+    let res = do_scan(&c.scan)?;
+    let csv_stdout = export_csv_if(&res, &c.out)?;
+    let rep = origins::analyze_origins(&res, c.scan.top.max(1));
+    if c.out.json || c.out.yaml {
+        if csv_stdout {
+            return Err("cannot write both structured output and --csv - to stdout".into());
+        }
+        let v = origins::origins_json(&rep);
+        return emit_structured(&v, &c.out);
+    }
+    if !csv_stdout {
+        origins::print_origins(&rep, &pal);
+    }
+    Ok(())
+}
+
+fn cmd_recent(c: RecentCmd) -> Result<(), String> {
+    let pal = Palette::new(c.out.color.into());
+    let secs = recent::parse_window_seconds(&c.since)?;
+    let res = do_scan(&c.scan)?;
+    let csv_stdout = export_csv_if(&res, &c.out)?;
+    let sort: analysis::SortKey = c.scan.sort.into();
+    let rep = recent::analyze_recent(&res, &c.since, secs, sort, c.scan.top.max(1));
+    if c.out.json || c.out.yaml {
+        if csv_stdout {
+            return Err("cannot write both structured output and --csv - to stdout".into());
+        }
+        let v = recent::recent_json(&rep);
+        return emit_structured(&v, &c.out);
+    }
+    if !csv_stdout {
+        recent::print_recent(&rep, &pal);
+    }
+    Ok(())
+}
+
+fn cmd_health(c: HealthCmd) -> Result<(), String> {
+    let pal = Palette::new(c.out.color.into());
+    let res = do_scan(&c.scan)?;
+    let csv_stdout = export_csv_if(&res, &c.out)?;
+    let rep = health::analyze_health(&res, c.scan.top.max(1));
+    if c.out.json || c.out.yaml {
+        if csv_stdout {
+            return Err("cannot write both structured output and --csv - to stdout".into());
+        }
+        let v = health::health_json(&rep);
+        return emit_structured(&v, &c.out);
+    }
+    if !csv_stdout {
+        health::print_health(&rep, &pal);
     }
     Ok(())
 }

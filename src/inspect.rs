@@ -72,6 +72,8 @@ pub struct ContentInfo {
     pub entropy_label: Option<String>,
     pub binary: Option<crate::peek::BinaryInfo>,
     pub ai_model: Option<crate::peek::AiModelInfo>,
+    pub archive: Option<crate::peek::ArchiveInfo>,
+    pub sqlite: Option<crate::peek::SqliteInfo>,
     pub hash_skipped_reason: Option<String>,
 }
 
@@ -574,6 +576,8 @@ fn inspect_content(
     }
     info.binary = crate::peek::peek_binary(&sample, info.entropy);
     info.ai_model = crate::peek::peek_ai_model(&mut f, &sample, logical_bytes);
+    info.archive = crate::peek::peek_zip(&mut f, &sample, logical_bytes);
+    info.sqlite = crate::peek::peek_sqlite(&sample);
     if let Some(ref m) = info.ai_model {
         if info.category == "binary" || info.category == "unknown" {
             info.detected_type = format!("{} model", m.format);
@@ -1361,6 +1365,34 @@ pub fn file_report_json(r: &FileReport) -> Value {
             "format_tag": m.format_tag,
         })
     });
+    let archive_json = r.content.archive.as_ref().map(|a| {
+        json!({
+            "format": a.format,
+            "entry_count": a.entry_count,
+            "file_count": a.file_count,
+            "compressed_bytes": a.compressed_bytes,
+            "uncompressed_bytes": a.uncompressed_bytes,
+            "compression_ratio": a.compression_ratio,
+            "zip_bomb_warning": a.zip_bomb_warning,
+            "top_entries": a.top_entries.iter().map(|e| json!({
+                "name": e.name,
+                "uncompressed_bytes": e.uncompressed_bytes,
+                "compressed_bytes": e.compressed_bytes,
+            })).collect::<Vec<_>>(),
+        })
+    });
+    let sqlite_json = r.content.sqlite.as_ref().map(|s| {
+        json!({
+            "page_size": s.page_size,
+            "page_count": s.page_count,
+            "freelist_pages": s.freelist_pages,
+            "wasted_bytes": s.wasted_bytes,
+            "wasted_percent": s.wasted_percent,
+            "schema_version": s.schema_version,
+            "user_version": s.user_version,
+            "encoding": s.encoding,
+        })
+    });
     json!({
         "schema": crate::output::SCHEMA,
         "command": "file",
@@ -1422,6 +1454,8 @@ pub fn file_report_json(r: &FileReport) -> Value {
             "entropy_label": r.content.entropy_label,
             "binary": binary_json,
             "ai_model": ai_model_json,
+            "archive": archive_json,
+            "sqlite": sqlite_json,
             "hash_skipped_reason": r.content.hash_skipped_reason,
         },
         "streams": r.streams.iter().map(|s| json!({
@@ -1602,6 +1636,60 @@ pub fn print_file_report(r: &FileReport, pal: &Palette) {
             parts.push(dt.join(", "));
         }
         kv("AI Model", pal.cyan(&parts.join("  ·  ")));
+    }
+    if let Some(ref a) = r.content.archive {
+        let mut parts = vec![
+            format!(
+                "{} files ({} entries)",
+                human_count(a.file_count),
+                human_count(a.entry_count)
+            ),
+            format!(
+                "{} -> {}",
+                human_size(a.compressed_bytes),
+                human_size(a.uncompressed_bytes)
+            ),
+        ];
+        if let Some(ratio) = a.compression_ratio {
+            parts.push(format!("{:.2}x ratio", ratio));
+        }
+        if a.zip_bomb_warning {
+            parts.push("ZIP BOMB WARNING (extreme expansion ratio)".into());
+        }
+        kv(
+            "Archive",
+            if a.zip_bomb_warning {
+                pal.yellow(&parts.join("  ·  "))
+            } else {
+                parts.join("  ·  ")
+            },
+        );
+        for e in &a.top_entries {
+            println!(
+                "    {}  {}",
+                pal.gray(&format::pad(&human_size(e.uncompressed_bytes), 10, true)),
+                format::truncate(&e.name, 72)
+            );
+        }
+    }
+    if let Some(ref s) = r.content.sqlite {
+        let msg = format!(
+            "page {} B · {} pages · {} free ({:.1}% wasted, {}) · {}",
+            s.page_size,
+            human_count(s.page_count),
+            human_count(s.freelist_pages),
+            s.wasted_percent,
+            human_size(s.wasted_bytes),
+            s.encoding
+        );
+        kv(
+            "SQLite",
+            if s.wasted_percent >= 25.0 {
+                pal.yellow(&msg)
+            } else {
+                msg
+            },
+        );
     }
 
     let est = if r.allocated_estimated {

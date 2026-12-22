@@ -197,7 +197,7 @@ pub fn print_guide(to_stderr: bool) {
         pal.gray("VS Code:     ")
     ));
 
-    out.push_str(&format!("  {}\n", pal.bold("Available tools (18)")));
+    out.push_str(&format!("  {}\n", pal.bold("Available tools (21)")));
     let tools = [
         (
             "drives",
@@ -251,6 +251,18 @@ pub fn print_guide(to_stderr: bool) {
         (
             "git",
             "Auto-detect Git repos: tracked, gitignored, untracked, and .git sizes",
+        ),
+        (
+            "origins",
+            "Download-origin domains & URLs from Windows :Zone.Identifier ADS",
+        ),
+        (
+            "recent",
+            "Instant triage of files created/modified in a window (e.g. 1h, 24h)",
+        ),
+        (
+            "health",
+            "Structural diagnostics: tiny hotspots, hard links, case collisions, MAX_PATH",
         ),
         ("session", "Inspect or clear the in-memory MCP scan cache"),
     ];
@@ -532,6 +544,26 @@ fn tool_definitions() -> Vec<Value> {
             "description": "Deep read-only forensics for a single directory: semantic kind, risk tag, evidence signals, dormancy, category mix, storage anomalies (cloud/sparse/compressed), nested Git repos, nested caches, and top entries/files.",
             "inputSchema": schema(&[], &[]),
             "annotations": read_only_annotations("Inspect Folder")
+        }),
+        json!({
+            "name": "origins",
+            "description": "Download-origin forensics from Windows NTFS :Zone.Identifier ADS (Mark of the Web). Ranks domains by downloaded bytes and lists source HostUrl/ReferrerUrl. Gracefully returns supported=false on non-Windows.",
+            "inputSchema": schema(&[], &[]),
+            "annotations": read_only_annotations("Download Origins")
+        }),
+        json!({
+            "name": "recent",
+            "description": "Instant triage: list all files created or modified within a recent window (e.g. 30m, 1h, 24h, 7d) ranked by size or recency.",
+            "inputSchema": schema(&[], &[
+                ("since", json!({"type": "string", "description": "Lookback window, e.g. 30m, 1h, 24h, 7d (default 24h)"}))
+            ]),
+            "annotations": read_only_annotations("Recent Activity")
+        }),
+        json!({
+            "name": "health",
+            "description": "Structural filesystem diagnostics over the scanned index: tiny-file hotspots, hard-link groups, case-collision traps, and MAX_PATH (>= 240/260 char) landmines.",
+            "inputSchema": schema(&[], &[]),
+            "annotations": read_only_annotations("Structural Health Diagnostics")
         }),
         json!({
             "name": "scan",
@@ -820,6 +852,45 @@ fn call_tool(name: &str, args: &Value, session: &mut SessionCache) -> Result<Val
                 session.get_or_scan(&target, is_volume, engine, excludes, refresh)?;
             let rep = crate::folder_inspect::inspect_folder(res, top);
             let mut v = crate::folder_inspect::folder_profile_json(&rep);
+            attach_session_meta(&mut v, hit, age_secs, cached_count);
+            v
+        }
+        "origins" => {
+            let (target, is_volume, engine) = resolve_target_and_engine(args)?;
+            let excludes = arg_str_list(args, "exclude");
+            let refresh = arg_bool(args, "refresh");
+            let top = arg_usize(args, "top", 20).clamp(1, 500);
+            let (res, hit, age_secs, cached_count) =
+                session.get_or_scan(&target, is_volume, engine, excludes, refresh)?;
+            let rep = crate::origins::analyze_origins(res, top);
+            let mut v = crate::origins::origins_json(&rep);
+            attach_session_meta(&mut v, hit, age_secs, cached_count);
+            v
+        }
+        "recent" => {
+            let (target, is_volume, engine) = resolve_target_and_engine(args)?;
+            let excludes = arg_str_list(args, "exclude");
+            let refresh = arg_bool(args, "refresh");
+            let top = arg_usize(args, "top", 25).clamp(1, 500);
+            let since = arg_str(args, "since").unwrap_or_else(|| "24h".into());
+            let secs = crate::recent::parse_window_seconds(&since)?;
+            let sort = parse_sort(args);
+            let (res, hit, age_secs, cached_count) =
+                session.get_or_scan(&target, is_volume, engine, excludes, refresh)?;
+            let rep = crate::recent::analyze_recent(res, &since, secs, sort, top);
+            let mut v = crate::recent::recent_json(&rep);
+            attach_session_meta(&mut v, hit, age_secs, cached_count);
+            v
+        }
+        "health" => {
+            let (target, is_volume, engine) = resolve_target_and_engine(args)?;
+            let excludes = arg_str_list(args, "exclude");
+            let refresh = arg_bool(args, "refresh");
+            let top = arg_usize(args, "top", 20).clamp(1, 200);
+            let (res, hit, age_secs, cached_count) =
+                session.get_or_scan(&target, is_volume, engine, excludes, refresh)?;
+            let rep = crate::health::analyze_health(res, top);
+            let mut v = crate::health::health_json(&rep);
             attach_session_meta(&mut v, hit, age_secs, cached_count);
             v
         }

@@ -26,11 +26,14 @@ diskx git                              # tracked vs gitignored vs .git storage
 diskx search "*.zip"                   # find files fast
 diskx cleanup                          # read-only cleanup candidates
 diskx report -o report.html            # shareable HTML report with interactive treemap
-diskx mcp                              # MCP server for AI agents (18 tools, session cache)
+diskx origins ~\Downloads              # download domains & URLs (:Zone.Identifier)
+diskx recent 24h                       # instant triage: files written in last 24h
+diskx health .                         # tiny hotspots, hard links, case traps, MAX_PATH
+diskx mcp                              # MCP server for AI agents (21 tools, session cache)
 diskx explore                          # interactive TUI with treemap
 ```
 
-**Why "for the AI era"?** DiskX ships machine-readable **JSON, YAML and CSV** (plus token-efficient **`--compact`**), a built-in **MCP server** (`diskx mcp`) exposing 18 tools with an **in-memory session cache** and beginner setup guide (`--guide` / `--print-config`), a **one-shot executive brief** (`diskx brief`), **mounted drives overview** (`diskx drives`), **folder forensics** (`diskx folder` / `diskx inspect <dir>`), **deep single-file inspection** (`diskx <file>`), **automatic diff history** (`diskx diff`), **Git repo storage breakdown** (`diskx git`), self-contained **HTML reports** with an interactive treemap, and a strict non-destructive safety model so agents can investigate storage without risking user data.
+**Why "for the AI era"?** DiskX ships machine-readable **JSON, YAML and CSV** (plus token-efficient **`--compact`**), a built-in **MCP server** (`diskx mcp`) exposing 21 tools with an **in-memory session cache** and beginner setup guide (`--guide` / `--print-config`), a **one-shot executive brief** (`diskx brief`), **mounted drives overview** (`diskx drives`), **folder forensics** (`diskx folder` / `diskx inspect <dir>`), **deep single-file inspection** (`diskx <file>`), **automatic diff history** (`diskx diff`), **Git repo storage breakdown** (`diskx git`), self-contained **HTML reports** with an interactive treemap, and a strict non-destructive safety model so agents can investigate storage without risking user data.
 
 ---
 
@@ -51,11 +54,14 @@ diskx explore                          # interactive TUI with treemap
 - **Deduplicated reclaimable math + risk tags**: unified non-overlapping engine shared by `brief` and `apps` (`truly_reclaimable_bytes`, `double_count_avoided_bytes`, `risk: regenerable|review|user_data|system_critical`) so agents never double-count duplicates or caches inside `target/` / `node_modules/`.
 - **One-shot executive brief** (`diskx brief [--with-duplicates]`): single round-trip digest combining volume health/status, optional snapshot growth rate & runway, classified top drivers, Git repo summary, **deduplicated** reclaimable breakdown (keeping `review_only` large old files separate), and concrete read-only next actions.
 - **Folder forensics** (`diskx folder <dir>` / `diskx inspect <dir>`): semantic classification (`kind`), `risk` tag (`regenerable`, `review`, `user_data`, `system_critical`), evidence signals, dormancy detection, content category mix, storage anomalies (cloud/sparse/compressed), nested Git repos, and nested caches.
-- **Deep single-file inspection** (`diskx <file>` / `diskx file` / `diskx inspect <file>`): exact on-disk allocated/compressed size (`GetCompressedFileSizeW` on Windows, `st_blocks` on Unix), hard-link paths, NTFS alternate data streams (incl. `:Zone.Identifier` preview) / Unix `xattrs`, elevated NTFS `$MFT` record internals (resident vs extents/fragmentation), cloud placeholder/sparse/compressed flags, magic-byte content sniffing (incl. GGUF/Safetensors/VHDX), extension mismatch warnings, text encoding/line endings, **BLAKE3 + local SHA-256**, and an offline **VirusTotal link** (`--vt`, zero network / zero uploads).
+- **Download-origin forensics** (`diskx origins`): reads Windows NTFS `:Zone.Identifier` ADS (Mark of the Web) across a folder to rank which websites/domains downloaded the most bytes, with exact `HostUrl` / `ReferrerUrl` (gracefully reports `supported: false` on Unix).
+- **Instant recent-activity triage** (`diskx recent [WINDOW]`): pure `ScanResult` pass listing files created or modified within `30m`, `1h`, `24h`, `7d`, etc., ranked by size or recency.
+- **Structural diagnostics** (`diskx health`): finds tiny-file hotspots (`>= 100` files, avg `<= 16 KB`) with slack bytes, hard-link groups, cross-platform case-collision traps (`Readme.md` vs `readme.md`), and `MAX_PATH` landmines (`>= 240` / `>= 260` chars).
+- **Deep single-file inspection** (`diskx <file>` / `diskx file` / `diskx inspect <file>`): exact on-disk allocated/compressed size (`GetCompressedFileSizeW` on Windows, `st_blocks` on Unix), hard-link paths, NTFS alternate data streams (incl. `:Zone.Identifier` preview) / Unix `xattrs`, elevated NTFS `$MFT` record internals, **Shannon entropy (`0.00–8.00`)**, **PE / ELF / Mach-O executable headers** (arch, subsystem, timestamp, packed warning), **GGUF & Safetensors AI model headers** (architecture, name, tensors, dtypes, estimated params), **zero-extraction ZIP central directory peek** (compression ratio, top 5 entries, zip-bomb warning), **SQLite free-page bloat peek**, magic-byte sniffing, extension mismatch warnings, text encoding/line endings, **BLAKE3 + local SHA-256**, and an offline **VirusTotal link** (`--vt`, zero network / zero uploads).
 - **Automatic time & change intelligence** (`diskx diff` / `diskx snapshot`): run `diskx diff` with zero setup: first run shows recent-activity (mtime) forensics and auto-saves a rolling baseline; later runs diff against the latest snapshot, pinpoint non-overlapping growing **culprits**, and rotate the newest 10 auto-snapshots per target. Manual `snapshot save|list|delete` is also available.
 - **Git repository storage breakdown** (`diskx git`): auto-detects Git repositories (single repo or multi-repo workspace) from the in-memory index and classifies `tracked`, `ignored`, `untracked`, and `.git` sizes with top ignored directories and zero extra `stat()` calls.
 - **Scriptable output**: stable `diskx/v1` JSON and YAML for every command (including **`diskx tree --json/--yaml`**), token-efficient **`--compact`** mode, self-contained **HTML reports** (`diskx report`) with Executive Brief, deduplicated reclaim breakdown, Apps & Ecosystems panel, and an interactive proportional treemap, full entry-level CSV export (`--csv FILE` or `-` for stdout), shell completions.
-- **AI & agent ready**: built-in **MCP stdio server** (`diskx mcp`) with 18 tools, an **in-memory session cache** (`scan` once, query many), read-only `annotations`, `compact: true` / `refresh: true`, and `--guide` / `--print-config`; `diskx prompt` prints a ready-to-use agent guide; `AGENTS.md` documents usage for coding agents.
+- **AI & agent ready**: built-in **MCP stdio server** (`diskx mcp`) with 21 tools, an **in-memory session cache** (`scan` once, query many), read-only `annotations`, `compact: true` / `refresh: true`, and `--guide` / `--print-config`; `diskx prompt` prints a ready-to-use agent guide; `AGENTS.md` documents usage for coding agents.
 - **Interactive TUI** (`diskx explore`): directory explorer with sorting, live search, extension filter, metadata popup, open in file manager, rescan, largest-files view, extension view and a proportional terminal **treemap**.
 - **Read-only by design**: DiskX never deletes or modifies files.
 
@@ -181,6 +187,9 @@ diskx duplicates [PATH]          Duplicate files (staged hashing)
 diskx empty [PATH]               Empty files and empty directories
 diskx insights [PATH]            Large/old files, temp dirs, size & age distribution
 diskx tree [PATH]                ASCII directory tree with sizes (also --json / --yaml)
+diskx origins [PATH]             Download-origin domains & URLs (Windows :Zone.Identifier ADS)
+diskx recent [WINDOW] [PATH]     Instant triage of files created/modified in a window (e.g. 1h, 24h)
+diskx health [PATH]              Tiny-file hotspots, hard links, case collisions, MAX_PATH risks
 diskx git [PATH]                 Auto-detect Git repos: tracked, gitignored, untracked, and .git sizes
 diskx diff [BEFORE] [AFTER]      Automatic storage diff (recent-activity fallback + rolling baseline)
 diskx snapshot save|list|delete  Manage saved `.dxsnap` storage snapshots
@@ -191,7 +200,7 @@ diskx search <pattern> [PATH]    Search files/dirs by substring or glob (*, ?)
 diskx cleanup [PATH]             Read-only cleanup candidates + optional --export-script FILE
 diskx report [PATH] -o FILE      Self-contained HTML report with interactive treemap (--open to launch)
 diskx prompt [--format json]     Print a ready-to-use prompt/guide for AI agents
-diskx mcp [--guide|--print-config] Run a stdio MCP server for AI agents (18 tools, session cache)
+diskx mcp [--guide|--print-config] Run a stdio MCP server for AI agents (21 tools, session cache)
 diskx completions <shell>        Generate shell completions (bash, zsh, fish, powershell, elvish)
 ```
 
@@ -513,12 +522,16 @@ src/
 ├── output.rs        Human tables, JSON/YAML documents, CSV writer
 ├── report.rs        Self-contained HTML report generator
 ├── prompt.rs        Ready-to-use AI agent prompt/guide
-├── mcp.rs           Stdio MCP server (18 tools, in-memory session cache, --guide)
+├── mcp.rs           Stdio MCP server (21 tools, in-memory session cache, --guide)
 ├── drives.rs        Cross-platform mounted drives/volumes overview & NTFS MFT status
 ├── apps.rs          Ecosystem & AI-model fingerprinting with risk tags & native commands
 ├── reclaim.rs       Non-overlapping deduplicated reclaimable space engine
 ├── brief.rs         One-shot executive brief (health, drivers, git, deduplicated reclaim)
 ├── folder_inspect.rs Deep single-directory forensics (kind, risk, dormancy, mix, caches)
+├── origins.rs       Download-origin forensics from Windows :Zone.Identifier ADS
+├── recent.rs        Instant recent-activity triage (e.g. 30m, 1h, 24h, 7d)
+├── health.rs        Structural diagnostics (tiny hotspots, hard links, case traps, MAX_PATH)
+├── peek.rs          Zero-dep entropy, PE/ELF/Mach-O, GGUF/Safetensors, ZIP & SQLite peeks
 ├── sha256.rs        Zero-dependency FIPS 180-4 SHA-256 hasher & VirusTotal link helper
 ├── inspect.rs       Deep single-file forensics (ADS/xattrs, MFT, magic bytes, BLAKE3, SHA-256/VT)
 ├── snapshot.rs      Automatic `.dxsnap` snapshots, diff engine, recent-activity fallback

@@ -11,13 +11,16 @@ const AFTER_HELP: &str = r#"QUICK START (HUMAN & AI):
   diskx brief [PATH]                   One-shot digest (health, drivers, git, deduplicated reclaim)
   diskx apps [PATH]                    AI/ML models, dev caches, VMs & safe native commands
   diskx folder <DIR>                   Deep folder forensics (kind, risk, mix, dormancy, caches)
-  diskx <FILE>                         Deep single-file forensics (ADS/xattrs, MFT, SHA-256/VT)
+  diskx <FILE>                         File forensics: entropy, PE/ELF, GGUF, ZIP, SQLite, VT
+  diskx origins [PATH]                 Download-origin domains & URLs (:Zone.Identifier ADS)
+  diskx recent [WINDOW] [PATH]         Instant triage: files touched in 30m, 1h, 24h, 7d
+  diskx health [PATH]                  Tiny hotspots, hard links, case collisions, MAX_PATH
   diskx diff [PATH]                    What changed? (auto-saves rolling baseline; --no-save skips)
   diskx git [PATH]                     Git repo storage: tracked vs gitignored vs .git
   diskx cleanup [PATH]                 Read-only cleanup candidates (+ --export-script FILE)
   diskx report [PATH] -o report.html   Self-contained HTML report with interactive treemap
   diskx explore [PATH]                 Interactive TUI with treemap (alias: tui)
-  diskx mcp                            Stdio MCP server for AI agents (18 tools, session cache)
+  diskx mcp                            Stdio MCP server for AI agents (21 tools, session cache)
 
 SHORTCUTS & ALIASES:
   diskx [PATH]       Scan directory, or auto-inspect if PATH is a file
@@ -38,7 +41,10 @@ const AFTER_LONG_HELP: &str = r#"QUICK START:
   diskx brief [PATH] [--with-duplicates]        One-shot brief: health, drivers, git, reclaim math
   diskx apps [PATH]                             AI/ML models, dev caches, VMs & native commands
   diskx folder <DIR>                            Deep folder profile: kind, risk, mix, dormancy
-  diskx <FILE> [--hash | --no-hash | --no-mft]  Single-file forensics (ADS/xattrs, MFT, BLAKE3)
+  diskx <FILE> [--hash | --vt | --no-hash]      File forensics: entropy, PE/ELF, GGUF, ZIP, SQLite, VT
+  diskx origins [PATH]                          Download origins & URLs (Windows :Zone.Identifier ADS)
+  diskx recent [1h|24h|7d] [PATH]               Instant triage of recently created/modified files
+  diskx health [PATH]                           Tiny-file hotspots, hard links, case traps, MAX_PATH
   diskx diff [PATH] [--since 30d] [--no-save]   Change tracking (mtime fallback + rolling baseline)
   diskx git [PATH]                              Tracked, gitignored, untracked & .git repo sizes
   diskx search <PATTERN> [PATH] [--type file|dir|any]  Substring or glob (*, ?) search
@@ -75,14 +81,15 @@ OUTPUT FORMATS (SCHEMA: diskx/v1):
   --csv <FILE|->            Full entry-level CSV export ("-" writes to stdout)
   --color <auto|always|never>  ANSI color control (also respects NO_COLOR)
 
-AI & MCP INTEGRATION (18 READ-ONLY TOOLS):
+AI & MCP INTEGRATION (21 READ-ONLY TOOLS):
   diskx mcp                 Start stdio JSON-RPC 2.0 MCP server with in-memory session cache
   diskx mcp --guide         Print beginner-friendly setup instructions for Claude/Cursor/VS Code
   diskx mcp --print-config  Print just the mcpServers JSON snippet
   diskx prompt [--format json] [--copy]  Print or copy the ready-to-use AI agent guide
 
-  MCP tools: drives, apps, brief, folder, scan, search, largest, folders, extensions,
-             duplicates, empty, insights, cleanup, file, git, diff, snapshot, session.
+  MCP tools: drives, apps, brief, folder, origins, recent, health, scan, search, largest,
+             folders, extensions, duplicates, empty, insights, cleanup, file, git, diff,
+             snapshot, session.
 
   Recommended AI workflow:
     1. Orient:       drives --json --compact  ->  brief <path> --json --compact
@@ -102,7 +109,7 @@ SAFETY & ENGINES:
     name = "diskx",
     version,
     about = "DiskX — disk intelligence for the AI era (fast, read-only, NTFS MFT + portable + MCP)",
-    long_about = "DiskX is a fast, cross-platform, strictly read-only filesystem intelligence CLI built for both humans and AI agents.\n\nOn elevated Windows NTFS volumes it parses the raw $MFT directly (WizTree-style speed, exact logical vs allocated sizes, hard links, sparse/compressed files, ADS). On non-elevated Windows, macOS, and Linux it uses a parallel portable scanner (sparse- & hard-link-aware on Unix, never follows symlinks).\n\nOne binary gives you mounted-drive health, a one-shot executive brief with deduplicated reclaim math, AI/ML & dev-cache fingerprinting with safe native commands, deep folder & single-file forensics, automatic diffs, Git repo breakdowns, interactive TUI/HTML treemaps, and an 18-tool cached MCP server.",
+    long_about = "DiskX is a fast, cross-platform, strictly read-only filesystem intelligence CLI built for both humans and AI agents.\n\nOn elevated Windows NTFS volumes it parses the raw $MFT directly (WizTree-style speed, exact logical vs allocated sizes, hard links, sparse/compressed files, ADS). On non-elevated Windows, macOS, and Linux it uses a parallel portable scanner (sparse- & hard-link-aware on Unix, never follows symlinks).\n\nOne binary gives you mounted-drive health, a one-shot executive brief with deduplicated reclaim math, AI/ML & dev-cache fingerprinting with safe native commands, deep folder & single-file forensics, automatic diffs, Git repo breakdowns, interactive TUI/HTML treemaps, and a 21-tool cached MCP server.",
     after_help = AFTER_HELP,
     after_long_help = AFTER_LONG_HELP
 )]
@@ -151,6 +158,12 @@ pub enum Cmd {
     Diff(DiffCmd),
     /// Auto-detect Git repositories and break down tracked, gitignored, untracked, and .git sizes
     Git(GitCmd),
+    /// Download-origin forensics from Windows :Zone.Identifier ADS (domains, URLs, sizes)
+    Origins(OriginsCmd),
+    /// Instant triage: files created or modified within a recent window (e.g. 1h, 24h, 7d)
+    Recent(RecentCmd),
+    /// Structural diagnostics: tiny-file hotspots, hard-link map, case collisions, MAX_PATH risks
+    Health(HealthCmd),
     /// Search files and directories by name/path pattern
     Search(SearchCmd),
     /// Find cleanup candidates (read-only report; never deletes)
@@ -505,6 +518,33 @@ pub struct GitCmd {
 }
 
 #[derive(Args, Debug)]
+pub struct OriginsCmd {
+    #[command(flatten)]
+    pub scan: ScanArgs,
+    #[command(flatten)]
+    pub out: OutputArgs,
+}
+
+#[derive(Args, Debug)]
+pub struct RecentCmd {
+    /// Lookback window (e.g. 30m, 1h, 24h, 7d, 2w)
+    #[arg(long, default_value = "24h")]
+    pub since: String,
+    #[command(flatten)]
+    pub scan: ScanArgs,
+    #[command(flatten)]
+    pub out: OutputArgs,
+}
+
+#[derive(Args, Debug)]
+pub struct HealthCmd {
+    #[command(flatten)]
+    pub scan: ScanArgs,
+    #[command(flatten)]
+    pub out: OutputArgs,
+}
+
+#[derive(Args, Debug)]
 pub struct CacheCmd {
     #[command(subcommand)]
     pub cmd: CacheSub,
@@ -671,6 +711,9 @@ pub fn preprocess_args(args: Vec<String>) -> Vec<String> {
         "snapshot",
         "diff",
         "git",
+        "origins",
+        "recent",
+        "health",
         "search",
         "cleanup",
         "report",
@@ -699,6 +742,17 @@ pub fn preprocess_args(args: Vec<String>) -> Vec<String> {
         let mut start = 0usize;
         if cmd == "largest" && !tail.is_empty() && tail[0].parse::<usize>().is_ok() {
             out.push("--top".to_string());
+            out.push(tail[0].clone());
+            start = 1;
+        }
+        // Allow shorthand `diskx recent 1h [PATH]` / `diskx recent 24h`
+        if cmd == "recent"
+            && !tail.is_empty()
+            && !tail[0].starts_with('-')
+            && !std::path::Path::new(&tail[0]).exists()
+            && crate::recent::parse_window_seconds(&tail[0]).is_ok()
+        {
+            out.push("--since".to_string());
             out.push(tail[0].clone());
             start = 1;
         }

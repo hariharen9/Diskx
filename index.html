@@ -733,6 +733,14 @@
                 padding: 20px;
                 background: rgba(255, 255, 255, 0.02);
             }
+            .pl.lt .tg-box {
+                background: #ffffff;
+                border: 1.5px solid #cbd5e1;
+            }
+            [data-theme="dark"] .pl.lt .tg-box {
+                background: #131b29;
+                border-color: #2b3648;
+            }
             .tg-box h4 {
                 font-size: 12px;
                 text-transform: uppercase;
@@ -912,24 +920,35 @@
                 }
             }
             .tabs {
-                display: flex;
-                flex-wrap: wrap;
+                display: grid;
+                grid-template-columns: repeat(8, 1fr);
+                gap: 2px;
                 margin: 44px 0 16px;
-                border: 2px solid var(--tx);
-                width: max-content;
-                max-width: 100%;
+                padding: 2px;
+                background: var(--tx);
+            }
+            @media (max-width: 900px) {
+                .tabs {
+                    grid-template-columns: repeat(4, 1fr);
+                }
+            }
+            @media (max-width: 520px) {
+                .tabs {
+                    grid-template-columns: repeat(2, 1fr);
+                }
             }
             .tabs button {
-                background: none;
+                background: var(--bg);
                 border: 0;
-                border-right: 2px solid var(--tx);
                 color: var(--tx);
-                padding: 10px 16px;
+                padding: 11px 8px;
                 font: 600 13px var(--mono);
+                text-align: center;
+                white-space: nowrap;
                 cursor: pointer;
             }
-            .tabs button:last-child {
-                border-right: 0;
+            .tabs button:hover {
+                background: color-mix(in srgb, var(--tx) 12%, var(--bg));
             }
             .tabs button[aria-selected="true"] {
                 background: var(--tx);
@@ -1506,11 +1525,39 @@
                 }
             }
             .two pre {
-                font: 12.5px/1.85 var(--mono);
+                font: 12px/1.85 var(--mono);
                 color: #cfe0f2;
-                overflow-x: auto;
-                white-space: pre;
+                overflow-x: hidden;
+                white-space: pre-wrap;
+                word-break: break-word;
                 margin: 0;
+            }
+            .rec.two .hx,
+            .rec.two .fl {
+                overflow-x: hidden;
+                min-width: 0;
+            }
+            .rw.lt {
+                background: var(--paper);
+                color: var(--ink);
+            }
+            .rw.lt .rh {
+                color: var(--ink);
+            }
+            .rw.lt .rec.two {
+                background: #0b0f17;
+                color: #cfe0f2;
+                border-color: #0b0f17;
+            }
+            [data-theme="dark"] .rw.lt {
+                background: #0b0f17;
+                color: #f2f5f9;
+            }
+            [data-theme="dark"] .rw.lt .rh {
+                color: #f2f5f9;
+            }
+            [data-theme="dark"] .rw.lt .rec.two {
+                border-color: #2b3648;
             }
             .ln {
                 display: block;
@@ -1907,7 +1954,8 @@
                 <div id="sp"></div>
             </div>
             <div id="dr">
-                <a href="#features">Features</a><a href="#ai">AI &amp; MCP</a
+                <a href="#forensics">Only in DiskX</a
+                ><a href="#features">Features</a><a href="#ai">AI &amp; MCP</a
                 ><a href="#commands">Commands</a><a href="#compare">Compare</a
                 ><a href="#install">Install</a
                 ><a href="https://github.com/hariharen9/Diskx/blob/main/README.md"
@@ -1981,7 +2029,7 @@
                 </div>
                 <div class="stats">
                     <div>
-                        <b><span data-n="14">14</span></b
+                        <b><span data-n="21">21</span></b
                         ><span>MCP tools with in-memory session cache</span>
                     </div>
                     <div>
@@ -2000,7 +2048,7 @@
             </div>
         </header>
 
-        <div class="rw dk">
+        <div class="rw lt">
             <div class="w">
                 <div class="rh">One scan. Two readers.</div>
                 <div class="rec two">
@@ -2070,56 +2118,69 @@
             </div>
         </section>
 
-        <section class="pl lt" id="how">
+        <section class="pl lt" id="forensics">
             <div class="w">
-                <aside class="tb"><b>02</b>Method</aside>
+                <aside class="tb"><b>02</b>Only in DiskX</aside>
                 <div class="ct">
-                    <h2>From raw bytes to agent-ready answers.</h2>
+                    <h2>Things no other disk analyzer can tell you.</h2>
                     <p class="lead">
-                        DiskX opens <code>\\.\C:</code>, streams the $MFT
-                        through its data runs, and rebuilds the folder tree
-                        itself.
+                        Zero extra dependencies. Zero network uploads. Zero extraction.
+                        Every check below runs locally and read-only straight from file
+                        headers, NTFS streams, and DiskX&rsquo;s in-memory index.
                     </p>
-                    <div class="pp">
-                        <div class="st">
-                            <i>A</i>
-                            <h3>Read the $MFT</h3>
-                            <p>
-                                Raw stream in 8 MB batches. Update-sequence
-                                fixups applied.
-                            </p>
+                    <div class="tg" aria-label="Standout forensic capabilities">
+                        <div class="tg-box">
+                            <h4>AI Model Header Peek</h4>
+                            <div class="tg-chips">
+                                <code>.gguf</code>
+                                <code>.safetensors</code>
+                            </div>
+                            <p>Reads architecture, model name, tensor count, dtypes, context length, and estimated parameter count &mdash; even if renamed <code>blob.bin</code>.</p>
                         </div>
-                        <div class="st">
-                            <i>B</i>
-                            <h3>Parse in parallel</h3>
-                            <p>
-                                FILE records via Rayon. Hard links, resident
-                                data, sparse, compressed, ADS.
-                            </p>
+                        <div class="tg-box">
+                            <h4>Binary &amp; Threat Triage</h4>
+                            <div class="tg-chips">
+                                <code>PE / ELF / Mach-O</code>
+                                <code>entropy</code>
+                                <code>SHA-256 / VT</code>
+                            </div>
+                            <p>Architecture, subsystem, compile timestamp, packed/high-entropy warning (0&ndash;8 bits/byte), and offline VirusTotal URL with zero uploads.</p>
                         </div>
-                        <div class="st">
-                            <i>C</i>
-                            <h3>Rebuild the tree</h3>
-                            <p>
-                                Hierarchy from parent file references. 8.3 names
-                                filtered, bad records skipped.
-                            </p>
+                        <div class="tg-box">
+                            <h4>Download Origins</h4>
+                            <div class="tg-chips">
+                                <code>diskx origins</code>
+                                <code>:Zone.Identifier</code>
+                            </div>
+                            <p>Reads Windows Mark-of-the-Web streams to rank which domains filled your Downloads folder, with exact source URLs.</p>
                         </div>
-                        <div class="st">
-                            <i>D</i>
-                            <h3>Analyze</h3>
-                            <p>
-                                Largest, folders, extensions, duplicates, empty,
-                                insights, cleanup.
-                            </p>
+                        <div class="tg-box">
+                            <h4>Zero-Extract Archive Peek</h4>
+                            <div class="tg-chips">
+                                <code>.zip</code>
+                                <code>.jar</code>
+                                <code>.whl</code>
+                                <code>.apk</code>
+                                <code>.docx</code>
+                            </div>
+                            <p>Reads just the ZIP central directory: file count, true uncompressed size, compression ratio, top 5 entries, and zip-bomb warnings.</p>
                         </div>
-                        <div class="st">
-                            <i>E</i>
-                            <h3>Hand it over</h3>
-                            <p>
-                                Tables, TUI, <code>diskx/v1</code> JSON, YAML,
-                                CSV, HTML, or an MCP call.
-                            </p>
+                        <div class="tg-box">
+                            <h4>SQLite Bloat Peek</h4>
+                            <div class="tg-chips">
+                                <code>.db</code>
+                                <code>.sqlite</code>
+                                <code>freelist</code>
+                            </div>
+                            <p>Reads the 100-byte header to expose page size, empty freelist pages, and exact wasted internal bytes (no SQLite library needed).</p>
+                        </div>
+                        <div class="tg-box">
+                            <h4>Triage &amp; Structural Health</h4>
+                            <div class="tg-chips">
+                                <code>diskx recent 24h</code>
+                                <code>diskx health</code>
+                            </div>
+                            <p>Instant window triage, tiny-file hotspots, hard-link maps, case-collision traps, and Windows <code>MAX_PATH</code> landmines.</p>
                         </div>
                     </div>
                 </div>
@@ -2218,7 +2279,7 @@
                     <h2>Agents ask. DiskX answers. Nothing changes.</h2>
                     <p class="lead">
                         <code>diskx mcp</code> is a stdio MCP server speaking
-                        newline-delimited JSON-RPC 2.0, with 18 tools, an
+                        newline-delimited JSON-RPC 2.0, with 21 tools, an
                         in-memory session cache, read-only annotations and no
                         way to delete or modify user files. Run
                         <code>diskx mcp --guide</code> for setup help. Works
@@ -2249,7 +2310,7 @@
                             <h3>Abbreviated JSON-RPC transcript</h3>
                             <div class="term" id="wire">
                                 <div class="th">stdio · read-only by default</div>
-                                <pre><span class="wl"><span class="c1">→</span> tools/list</span><span class="wl"><span class="c2">←</span> 18 tools (drives, apps, brief, …)</span><span class="wl"><span class="c1">→</span> tools/call <span class="mu">brief</span></span><span class="wl"><span class="c2">←</span> diskx/v1 JSON <span class="mu">(session_cache hit)</span></span></pre>
+                                <pre><span class="wl"><span class="c1">→</span> tools/list</span><span class="wl"><span class="c2">←</span> 21 tools (drives, apps, brief, …)</span><span class="wl"><span class="c1">→</span> tools/call <span class="mu">origins</span></span><span class="wl"><span class="c2">←</span> diskx/v1 JSON <span class="mu">(session_cache hit)</span></span></pre>
                             </div>
                         </div>
                     </div>
@@ -2269,15 +2330,18 @@
                             <p>Orient in one call, rank storage, and search by substring or glob.</p>
                         </div>
                         <div class="tg-box">
-                            <h4>Forensics · 5</h4>
+                            <h4>Forensics · 8</h4>
                             <div class="tg-chips">
                                 <code>folder</code>
                                 <code>file</code>
+                                <code>origins</code>
+                                <code>recent</code>
+                                <code>health</code>
                                 <code>git</code>
                                 <code>diff</code>
                                 <code>duplicates</code>
                             </div>
-                            <p>Folder &amp; single-file forensics, tracked vs. ignored repos, auto diffs, BLAKE3 dupes.</p>
+                            <p>PE/ELF, GGUF, ZIP, SQLite, VT hash, download origins, live triage, structural traps.</p>
                         </div>
                         <div class="tg-box">
                             <h4>Insights &amp; Cache · 5</h4>
@@ -2316,7 +2380,7 @@
             <div class="w">
                 <aside class="tb"><b>07</b>Commands</aside>
                 <div class="ct">
-                    <h2>Six commands to remember.</h2>
+                    <h2>Every command, one place.</h2>
                     <p class="lead">Sample output is illustrative.</p>
                     <div class="tabs" role="tablist" data-t="cmd"></div>
                     <div id="cmdp"></div>
@@ -2562,7 +2626,56 @@
                                 </tr>
                                 <tr>
                                     <td>Built-in MCP server</td>
-                                    <td class="dx">Yes, 18 tools (cached)</td>
+                                    <td class="dx">Yes, 21 tools (cached)</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                </tr>
+                                <tr>
+                                    <td>AI model &amp; cache detection</td>
+                                    <td class="dx">GGUF/Safetensors peek, Ollama, HF, dev caches</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                </tr>
+                                <tr>
+                                    <td>Single-file forensics</td>
+                                    <td class="dx">PE/ELF/Mach-O, entropy, ZIP, SQLite, SHA-256/VT</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                </tr>
+                                <tr>
+                                    <td>Download-origin tracking</td>
+                                    <td class="dx">Yes, Windows :Zone.Identifier ADS</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                </tr>
+                                <tr>
+                                    <td>Auto diffs &amp; recent triage</td>
+                                    <td class="dx">Rolling baselines, culprits, 1h/24h window</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                </tr>
+                                <tr>
+                                    <td>Git storage breakdown</td>
+                                    <td class="dx">Tracked vs gitignored vs .git</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                </tr>
+                                <tr>
+                                    <td>Deduplicated reclaim math</td>
+                                    <td class="dx">Yes, risk tags, no double-counting</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                </tr>
+                                <tr>
+                                    <td>Structural diagnostics</td>
+                                    <td class="dx">Tiny hotspots, hard links, case, MAX_PATH</td>
                                     <td>—</td>
                                     <td>—</td>
                                     <td>—</td>
@@ -2685,7 +2798,7 @@
                             <summary>What is MCP?</summary>
                             <p>
                                 Model Context Protocol lets AI clients call
-                                tools. <code>diskx mcp</code> exposes 18 tools
+                                tools. <code>diskx mcp</code> exposes 21 tools
                                 with an in-memory session cache so assistants
                                 can inspect your storage, single files, Git
                                 repos and diffs without deleting user files. Run
@@ -2949,6 +3062,9 @@
                 ["apps", "AI/ML models, dev caches, VMs & native commands"],
                 ["brief", "one-shot digest + deduplicated reclaim math"],
                 ["folder", "folder forensics: kind, risk, dormancy, mix"],
+                ["origins", "download domains & URLs (:Zone.Identifier)"],
+                ["recent", "instant triage: 30m, 1h, 24h, 7d window"],
+                ["health", "tiny hotspots, hard links, case, MAX_PATH"],
                 ["scan", "totals, counts, largest dirs/files, warnings"],
                 ["search", "substring or glob, type file/dir/any"],
                 ["largest", "by logical or allocated size"],
@@ -3103,6 +3219,79 @@
                     ),
                 },
                 {
+                    n: "drives",
+                    h: out(
+                        "diskx drives",
+                        `<span class="c1">C:\\</span>  NTFS   953 GB total   812 GB used   <span class="c2">141 GB free</span>   85.2%  <span class="c2">NTFS MFT</span>
+<span class="c1">D:\\</span>  NTFS   1.82 TB total  940 GB used   <span class="c2">880 GB free</span>   51.6%  <span class="mu">portable</span>
+<span class="mu">also: diskx drives --json --compact</span>`,
+                        "diskx drives\ndiskx drives --json --compact",
+                    ),
+                },
+                {
+                    n: "brief",
+                    h: out(
+                        "diskx brief . --with-duplicates",
+                        `<span class="c1">Volume</span>      C: NTFS · 141 GB free / 953 GB (85.2% used)  <span class="yl">[WATCH]</span>
+<span class="c1">Reclaim</span>     <span class="c2">18.4 GB truly reclaimable</span>  <span class="mu">(4.2 GB double-counting avoided)</span>
+<span class="c1">Git</span>         3 repo(s) · tracked 142 MB · ignored <span class="yl">9.8 GB</span>
+<span class="mu">→ Review 9.8 GB of gitignored build bloat via diskx git</span>`,
+                        "diskx brief .\ndiskx brief . --with-duplicates --json --compact",
+                    ),
+                },
+                {
+                    n: "apps",
+                    h: out(
+                        "diskx apps ~",
+                        `<span class="c2"> 12.4 GB</span>  Ollama models          <span class="c1">[review]</span>      <span class="mu">hint: ollama list</span>
+<span class="c2">  8.2 GB</span>  Rust target/ output    <span class="c2">[regenerable]</span> <span class="mu">hint: cargo clean</span>
+<span class="c2">  3.1 GB</span>  uv package cache       <span class="c2">[regenerable]</span> <span class="mu">hint: uv cache clean</span>`,
+                        "diskx apps ~\ndiskx caches . --json --compact",
+                    ),
+                },
+                {
+                    n: "folder",
+                    h: out(
+                        "diskx folder .",
+                        `<span class="c1">Profile</span>   rust_project  <span class="c1">[user_data]</span>
+<span class="c1">Signals</span>   contains Cargo.toml · contains .git · target/ build output
+<span class="c1">Activity</span>  2024-02-11 → 2026-12-22
+<span class="yl">Caches</span>    target/ (4.40 GB)`,
+                        "diskx folder .\ndiskx inspect . --json --compact",
+                    ),
+                },
+                {
+                    n: "origins",
+                    h: out(
+                        "diskx origins ~\\Downloads",
+                        `<span class="c1">objects.githubusercontent.com</span>   4.12 GB  <span class="c2">██████████</span>  18 files
+<span class="c1">releases.ubuntu.com</span>             5.80 GB  <span class="c2">██████████████</span>  1 file
+<span class="mu">read from Windows :Zone.Identifier ADS (read-only)</span>`,
+                        "diskx origins ~\\Downloads\ndiskx origins ~\\Downloads --json --compact",
+                    ),
+                },
+                {
+                    n: "recent",
+                    h: out(
+                        "diskx recent 24h .",
+                        `<span class="c1">Totals</span>   14 files · 1.28 GB logical · 1.29 GB allocated
+  980 MB    <span class="c1">12m ago</span>   target\\release\\diskx.exe
+  214 MB    <span class="c1">2h 4m ago</span> logs\\app.log`,
+                        "diskx recent 24h .\ndiskx recent 1h C:\\ --json --compact",
+                    ),
+                },
+                {
+                    n: "health",
+                    h: out(
+                        "diskx health .",
+                        `<span class="yl">Tiny hotspots</span>    node_modules\\@types  (4,812 files · avg 2.1 KB · slack 12 MB)
+<span class="c1">Hard links</span>       2 groups (1.4 GB saved)
+<span class="yl">Case collisions</span>  docs/  Readme.md vs readme.md
+<span class="yl">Long paths</span>       3 entries ≥ 260 chars`,
+                        "diskx health .\ndiskx health . --json --compact",
+                    ),
+                },
+                {
                     n: "cleanup",
                     h: out(
                         "diskx cleanup C:\\Users\\Me --json",
@@ -3157,7 +3346,7 @@
                     n: "mcp",
                     h: out(
                         "diskx mcp --guide",
-                        `<span class="c1">DiskX MCP Server</span> · 18 tools · in-memory session cache
+                        `<span class="c1">DiskX MCP Server</span> · 21 tools · in-memory session cache
 <span class="mu">Waiting for JSON-RPC messages on stdin… (Ctrl+C to exit)</span>`,
                         "diskx mcp\ndiskx mcp --guide\ndiskx mcp --print-config",
                     ),
@@ -3235,25 +3424,31 @@
                 };
                 // marquee
                 const C = [
-                    "diskx",
-                    "diskx scan",
-                    'diskx search "*.zip"',
-                    "diskx cleanup",
+                    "diskx drives",
+                    "diskx brief",
+                    "diskx apps",
+                    "diskx folder",
+                    "diskx origins",
+                    "diskx recent 24h",
+                    "diskx health",
+                    "diskx git",
+                    "diskx diff",
+                    "diskx file model.gguf",
                     "diskx report -o report.html",
-                    "diskx explore",
                     "diskx mcp",
-                    "diskx prompt",
                 ];
                 $("#mt").innerHTML = [...C, ...C]
                     .map((c) => `<span>${esc(c)}</span>`)
                     .join("");
                 // typing kicker
                 const cmds = [
-                    "diskx scan C:\\Users\\Me --top 5",
-                    'diskx search "*.zip" --older-than 1y',
-                    "diskx cleanup --export-script cleanup.ps1",
+                    "diskx brief . --with-duplicates",
+                    "diskx apps ~ --json --compact",
+                    "diskx origins ~\\Downloads",
+                    "diskx file model.gguf",
+                    "diskx recent 24h",
+                    "diskx health .",
                     "diskx mcp",
-                    "diskx report -o report.html --open",
                 ];
                 const ty = $("#ty");
                 if (!RM) {
@@ -3452,7 +3647,7 @@
                     [
                         "Agents cannot safely look at your disk",
                         "Handing an agent a shell and a delete-capable tool to find big files is a lot of trust.",
-                        "diskx mcp is a stdio MCP server with 18 tools, an in-memory session cache, and a beginner setup guide (`diskx mcp --guide`). diskx prompt prints a ready-to-paste guide, and AGENTS.md covers coding agents.",
+                        "diskx mcp is a stdio MCP server with 21 tools, an in-memory session cache, and a beginner setup guide (`diskx mcp --guide`). diskx prompt prints a ready-to-paste guide, and AGENTS.md covers coding agents.",
                         "diskx mcp",
                     ],
                     [

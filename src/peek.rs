@@ -29,6 +29,37 @@ pub struct BinaryInfo {
 }
 
 #[derive(Clone, Debug, Default)]
+pub struct ArchiveEntry {
+    pub name: String,
+    pub uncompressed_bytes: u64,
+    pub compressed_bytes: u64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ArchiveInfo {
+    pub format: String,
+    pub entry_count: u64,
+    pub file_count: u64,
+    pub compressed_bytes: u64,
+    pub uncompressed_bytes: u64,
+    pub compression_ratio: Option<f64>,
+    pub zip_bomb_warning: bool,
+    pub top_entries: Vec<ArchiveEntry>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SqliteInfo {
+    pub page_size: u32,
+    pub page_count: u64,
+    pub freelist_pages: u64,
+    pub wasted_bytes: u64,
+    pub wasted_percent: f64,
+    pub schema_version: u32,
+    pub user_version: u32,
+    pub encoding: String,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct AiModelInfo {
     pub format: String,
     pub version: Option<u32>,
@@ -568,6 +599,167 @@ pub fn human_params(n: u64) -> String {
     }
 }
 
+/// Peek into a SQLite 3 database header (first 100 bytes, zero external crates).
+pub fn peek_sqlite(sample: &[u8]) -> Option<SqliteInfo> {
+    if sample.len() < 100 || !sample.starts_with(b"SQLite format 3\0") {
+        return None;
+    }
+    let raw_ps = u16_be(sample, 16)? as u32;
+    let page_size = if raw_ps == 1 { 65_536 } else { raw_ps };
+    if page_size < 512 || !page_size.is_power_of_two() {
+        return None;
+    }
+    let page_count = u32_be(sample, 28)? as u64;
+    let freelist_pages = u32_be(sample, 36)? as u64;
+    let schema_version = u32_be(sample, 40)?;
+    let enc_code = u32_be(sample, 56)?;
+    let user_version = u32_be(sample, 60)?;
+    let encoding = match enc_code {
+        1 => "UTF-8",
+        2 => "UTF-16le",
+        3 => "UTF-16be",
+        _ => "unknown",
+    }
+    .to_string();
+    let wasted_bytes = freelist_pages.saturating_mul(page_size as u64);
+    let wasted_percent = if page_count > 0 {
+        ((freelist_pages as f64 * 100.0 / page_count as f64) * 100.0).round() / 100.0
+    } else {
+        0.0
+    };
+    Some(SqliteInfo {
+        page_size,
+        page_count,
+        freelist_pages,
+        wasted_bytes,
+        wasted_percent,
+        schema_version,
+        user_version,
+        encoding,
+    })
+}
+
+/// Peek into a ZIP archive's central directory without extracting any data.
+/// Supports `.zip`, `.jar`, `.whl`, `.apk`, `.docx`, `.xlsx`, `.pptx`, `.epub`.
+pub fn peek_zip(f: &mut File, sample: &[u8], logical_bytes: u64) -> Option<ArchiveInfo> {
+    if logical_bytes < 22 || !sample.starts_with(b"PK\x03\x04") {
+        return None;
+    }
+    // Read tail (up to 64 KB + 22 bytes) to locate End of Central Directory (EOCD).
+    const MAX_TAIL: u64 = 65_557;
+    let tail_len = logical_bytes.min(MAX_TAIL);
+    let tail_start = logical_bytes - tail_len;
+    let mut tail = vec![0u8; tail_len as usize];
+    if f.seek(SeekFrom::Start(tail_start)).is_err() || f.read_exact(&mut tail).is_err() {
+        return None;
+    }
+    let eocd_pos = (0..=tail.len().saturating_sub(22))
+        .rev()
+        .find(|&i| &tail[i..i + 4] == b"PK\x05\x06")?;
+
+    let mut total_entries = u16_le(&tail, eocd_pos + 10)? as u64;
+    let mut cd_size = u32_le(&tail, eocd_pos + 12)? as u64;
+    let mut cd_offset = u32_le(&tail, eocd_pos + 16)? as u64;
+
+    // Best-effort ZIP64 End of Central Directory lookup when sentinel values appear.
+    if (total_entries == 0xFFFF || cd_size == 0xFFFF_FFFF || cd_offset == 0xFFFF_FFFF)
+        && eocd_pos >= 20
+        && &tail[eocd_pos - 20..eocd_pos - 16] == b"PK\x06\x07"
+    {
+        if let Some(z64_off) = u64_le(&tail, eocd_pos - 12) {
+            if z64_off + 56 <= logical_bytes {
+                let mut z64 = [0u8; 56];
+                if f.seek(SeekFrom::Start(z64_off)).is_ok()
+                    && f.read_exact(&mut z64).is_ok()
+                    && &z64[0..4] == b"PK\x06\x06"
+                {
+                    total_entries = u64_le(&z64, 32).unwrap_or(total_entries);
+                    cd_size = u64_le(&z64, 40).unwrap_or(cd_size);
+                    cd_offset = u64_le(&z64, 48).unwrap_or(cd_offset);
+                }
+            }
+        }
+    }
+
+    // Bound central directory read to 16 MB so malformed files cannot OOM.
+    const MAX_CD: u64 = 16 * 1024 * 1024;
+    if cd_offset >= logical_bytes || cd_size == 0 || cd_size > MAX_CD {
+        return Some(ArchiveInfo {
+            format: "ZIP".into(),
+            entry_count: total_entries,
+            file_count: total_entries,
+            compressed_bytes: logical_bytes,
+            uncompressed_bytes: 0,
+            compression_ratio: None,
+            zip_bomb_warning: false,
+            top_entries: Vec::new(),
+        });
+    }
+
+    let read_len = cd_size.min(logical_bytes - cd_offset) as usize;
+    let mut cd = vec![0u8; read_len];
+    if f.seek(SeekFrom::Start(cd_offset)).is_err() || f.read_exact(&mut cd).is_err() {
+        return None;
+    }
+
+    let mut pos = 0usize;
+    let mut entries = 0u64;
+    let mut files = 0u64;
+    let mut comp_total = 0u64;
+    let mut uncomp_total = 0u64;
+    let mut all_entries: Vec<ArchiveEntry> = Vec::new();
+
+    while pos + 46 <= cd.len() && &cd[pos..pos + 4] == b"PK\x01\x02" {
+        let comp = u32_le(&cd, pos + 20).unwrap_or(0) as u64;
+        let uncomp = u32_le(&cd, pos + 24).unwrap_or(0) as u64;
+        let name_len = u16_le(&cd, pos + 28).unwrap_or(0) as usize;
+        let extra_len = u16_le(&cd, pos + 30).unwrap_or(0) as usize;
+        let comment_len = u16_le(&cd, pos + 32).unwrap_or(0) as usize;
+        let name_end = pos + 46 + name_len;
+        let next = name_end + extra_len + comment_len;
+        if next > cd.len() {
+            break;
+        }
+        let name = String::from_utf8_lossy(&cd[pos + 46..name_end]).into_owned();
+        entries += 1;
+        if !name.ends_with('/') {
+            files += 1;
+            comp_total = comp_total.saturating_add(comp);
+            uncomp_total = uncomp_total.saturating_add(uncomp);
+            all_entries.push(ArchiveEntry {
+                name,
+                uncompressed_bytes: uncomp,
+                compressed_bytes: comp,
+            });
+        }
+        pos = next;
+    }
+
+    all_entries.sort_by_key(|e| std::cmp::Reverse(e.uncompressed_bytes));
+    all_entries.truncate(5);
+
+    let ratio = if comp_total > 0 {
+        Some(((uncomp_total as f64 / comp_total as f64) * 100.0).round() / 100.0)
+    } else {
+        None
+    };
+    let zip_bomb_warning = ratio.is_some_and(|r| {
+        (uncomp_total >= 100 * 1024 * 1024 && r >= 50.0)
+            || (uncomp_total >= 10 * 1024 * 1024 * 1024 && r >= 20.0)
+    });
+
+    Some(ArchiveInfo {
+        format: "ZIP".into(),
+        entry_count: entries.max(total_entries),
+        file_count: files,
+        compressed_bytes: comp_total,
+        uncompressed_bytes: uncomp_total,
+        compression_ratio: ratio,
+        zip_bomb_warning,
+        top_entries: all_entries,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -675,5 +867,68 @@ mod tests {
         assert!(peek_binary(b"\x7fELF", None).is_none());
         assert!(parse_gguf_header(b"GGUF\x03").is_none());
         assert!(parse_safetensors_header(b"not json").is_none());
+        assert!(peek_sqlite(b"SQLite format 3\0").is_none());
+    }
+
+    #[test]
+    fn parses_synthetic_sqlite_header_and_bloat() {
+        let mut hdr = vec![0u8; 100];
+        hdr[0..16].copy_from_slice(b"SQLite format 3\0");
+        hdr[16..18].copy_from_slice(&4096u16.to_be_bytes()); // page_size
+        hdr[28..32].copy_from_slice(&1000u32.to_be_bytes()); // page_count
+        hdr[36..40].copy_from_slice(&680u32.to_be_bytes()); // freelist_pages (68%)
+        hdr[40..44].copy_from_slice(&4u32.to_be_bytes()); // schema_version
+        hdr[56..60].copy_from_slice(&1u32.to_be_bytes()); // UTF-8
+        hdr[60..64].copy_from_slice(&7u32.to_be_bytes()); // user_version
+
+        let info = peek_sqlite(&hdr).unwrap();
+        assert_eq!(info.page_size, 4096);
+        assert_eq!(info.page_count, 1000);
+        assert_eq!(info.freelist_pages, 680);
+        assert_eq!(info.wasted_bytes, 680 * 4096);
+        assert!((info.wasted_percent - 68.0).abs() < 0.01);
+        assert_eq!(info.encoding, "UTF-8");
+        assert_eq!(info.user_version, 7);
+    }
+
+    #[test]
+    fn parses_synthetic_zip_central_directory() {
+        let fname = b"hello.txt";
+        let mut zip = Vec::new();
+        // Local file header (minimal stub so magic matches PK\x03\x04)
+        zip.extend_from_slice(b"PK\x03\x04");
+        zip.extend_from_slice(&[0u8; 26]);
+        let cd_off = zip.len() as u32;
+        // Central directory file header (46 bytes + fname)
+        zip.extend_from_slice(b"PK\x01\x02");
+        zip.extend_from_slice(&[0u8; 16]); // up to comp_size at +20
+        zip.extend_from_slice(&50u32.to_le_bytes()); // compressed size
+        zip.extend_from_slice(&250u32.to_le_bytes()); // uncompressed size
+        zip.extend_from_slice(&(fname.len() as u16).to_le_bytes()); // name len
+        zip.extend_from_slice(&0u16.to_le_bytes()); // extra len
+        zip.extend_from_slice(&0u16.to_le_bytes()); // comment len
+        zip.extend_from_slice(&[0u8; 12]); // disk/attrs/local header offset
+        zip.extend_from_slice(fname);
+        let cd_size = (zip.len() as u32) - cd_off;
+        // EOCD (22 bytes)
+        zip.extend_from_slice(b"PK\x05\x06");
+        zip.extend_from_slice(&[0u8; 6]); // disk nums + entries on disk
+        zip.extend_from_slice(&1u16.to_le_bytes()); // total entries
+        zip.extend_from_slice(&cd_size.to_le_bytes());
+        zip.extend_from_slice(&cd_off.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes()); // comment len
+
+        let tmp = std::env::temp_dir().join(format!("diskx_zip_peek_{}.zip", std::process::id()));
+        std::fs::write(&tmp, &zip).unwrap();
+        let mut f = std::fs::File::open(&tmp).unwrap();
+        let info = peek_zip(&mut f, &zip, zip.len() as u64).unwrap();
+        let _ = std::fs::remove_file(&tmp);
+
+        assert_eq!(info.file_count, 1);
+        assert_eq!(info.compressed_bytes, 50);
+        assert_eq!(info.uncompressed_bytes, 250);
+        assert_eq!(info.compression_ratio, Some(5.0));
+        assert!(!info.zip_bomb_warning);
+        assert_eq!(info.top_entries[0].name, "hello.txt");
     }
 }

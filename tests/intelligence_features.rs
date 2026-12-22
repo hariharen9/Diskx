@@ -267,3 +267,47 @@ fn brief_reclaim_avoids_double_counting_duplicates_inside_caches() {
         rec["regenerable_bytes"].as_u64().unwrap()
     );
 }
+
+#[test]
+fn recent_health_and_origins_commands_work() {
+    let tmp = TempDir::new("diagnostics");
+    tmp.write("fresh.bin", &vec![9u8; 4096]);
+    // 110 tiny files to trigger a tiny-file hotspot in `health`
+    for i in 0..110 {
+        tmp.write(&format!("tiny/f_{}.txt", i), b"x");
+    }
+
+    let p = tmp.0.to_string_lossy().to_string();
+
+    // `diskx recent 1h <dir>` shorthand
+    let rec = run_json(&[
+        "recent",
+        "1h",
+        &p,
+        "--json",
+        "--no-progress",
+        "--color",
+        "never",
+    ]);
+    assert_eq!(rec["schema"], "diskx/v1");
+    assert_eq!(rec["command"], "recent");
+    assert_eq!(rec["window"], "1h");
+    assert!(rec["totals"]["files"].as_u64().unwrap() >= 111);
+
+    // `diskx health <dir>` detects tiny-file hotspot
+    let h = run_json(&["health", &p, "--json", "--no-progress", "--color", "never"]);
+    assert_eq!(h["schema"], "diskx/v1");
+    assert_eq!(h["command"], "health");
+    assert!(h["tiny_hotspots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|x| x["path"] == "tiny" && x["direct_files"] == 110));
+
+    // `diskx origins <dir>` runs cleanly on all platforms
+    let orig = run_json(&["origins", &p, "--json", "--no-progress", "--color", "never"]);
+    assert_eq!(orig["schema"], "diskx/v1");
+    assert_eq!(orig["command"], "origins");
+    #[cfg(windows)]
+    assert_eq!(orig["supported"], true);
+}

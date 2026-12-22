@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Download-origin forensics** (`diskx origins`, MCP `origins` tool): reads Windows NTFS `:Zone.Identifier` ADS to rank download domains by bytes and list `HostUrl`/`ReferrerUrl`; gracefully reports `supported: false` on Unix.
+- **Zero-dep binary, AI model, archive & DB header peeks** (`src/peek.rs` inside `diskx file`):
+  - Shannon entropy (`0.00–8.00` bits/byte) on every inspected file from the existing 64 KB sample.
+  - PE32/PE32+, ELF32/ELF64, and Mach-O/Universal Fat headers (arch, subsystem, sections, compile timestamp, high-entropy packed warning).
+  - Content-detected `.gguf` and `.safetensors` AI model headers (architecture, model name, tensor count, dtypes, estimated parameter count, context length).
+  - Zero-extraction ZIP central-directory peek (file count, compression ratio, top 5 entries, `zip_bomb_warning`, ZIP64 EOCD aware).
+  - SQLite 3 100-byte header peek (page size, total pages, freelist pages, exact wasted bytes & %, encoding, schema/user version).
+- **Instant recent-activity triage** (`diskx recent [WINDOW] [PATH]`, MCP `recent` tool): files created/modified in `30m`, `1h`, `24h`, `7d`, etc., ranked by size or recency.
+- **Structural diagnostics** (`diskx health [PATH]`, MCP `health` tool): tiny-file hotspots, hard-link groups, case-collision traps, and `MAX_PATH` landmines (`>= 240` / `>= 260` chars).
+- MCP server now exposes **21** read-only tools.
 - **Local SHA-256 & VirusTotal link** (`src/sha256.rs`, `diskx file --vt`): zero-dependency FIPS 180-4 SHA-256 computed in the same streaming read pass as BLAKE3 (zero extra I/O, zero network requests, zero uploads). Adds `content.sha256` and `content.virustotal_url` to JSON/YAML/MCP and prints both in human output.
 - **Upgraded HTML report** (`diskx report`): now includes an **Executive brief** (volume health, optional snapshot growth/runway, classified drivers, Git summary, next actions), **Deduplicated reclaim breakdown** (with `double_count_avoided_bytes` and review-only separation), and **Apps & ecosystems panel** (with risk badges and safe native commands).
 - **Enhanced `diskx -h` / `--help`**: compact one-screen Quick Start on `-h` and full reference manual (shortcuts, flags, output formats, 18 MCP tools, recommended AI workflow, safety model) on `--help`.

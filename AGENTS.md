@@ -51,7 +51,7 @@ Helpful setup commands for humans:
 - `diskx mcp --guide` — beginner-friendly setup instructions
 - `diskx mcp --print-config` — print only the JSON snippet above
 
-### Exposed MCP tools (18)
+### Exposed MCP tools (21)
 
 | Tool | Purpose | Annotations |
 |---|---|---|
@@ -59,6 +59,9 @@ Helpful setup commands for humans:
 | `apps` | AI/ML models, dev caches, virtual disks, browser caches, risk tags & safe native commands | `readOnlyHint: true` |
 | `brief` | One-shot executive digest: health, growth rate, classified drivers, git, deduplicated reclaim | `readOnlyHint: true` |
 | `folder` | Deep folder forensics: kind, risk, evidence signals, dormancy, mix, nested repos/caches | `readOnlyHint: true` |
+| `origins` | Download-origin domains & URLs from Windows `:Zone.Identifier` ADS | `readOnlyHint: true` |
+| `recent` | Instant triage of files created/modified in a window (`30m`, `1h`, `24h`, `7d`) | `readOnlyHint: true` |
+| `health` | Structural diagnostics: tiny hotspots, hard-link map, case collisions, MAX_PATH risks | `readOnlyHint: true` |
 | `scan` | Summary totals, counts, largest dirs/files, extensions (caches index in memory) | `readOnlyHint: true` |
 | `search` | Substring or glob search over names/paths (`pattern` required, `type: file\|dir\|any`) | `readOnlyHint: true` |
 | `largest` | Top files by logical or allocated size | `readOnlyHint: true` |
@@ -98,6 +101,9 @@ diskx diff [path] --json --compact             # recent-activity fallback on fir
 diskx diff [path] --since 30d --no-save        # read-only first-run check
 diskx snapshot save [path] --name before
 diskx snapshot list --json
+diskx origins [path] --json --compact          # download domains & URLs (Windows ADS)
+diskx recent 24h [path] --json --compact       # files touched in last 24h
+diskx health [path] --json --compact           # tiny hotspots, hard links, case traps, MAX_PATH
 diskx git [path] --json --compact              # single repo or multi-repo workspace
 
 # Waste & cleanup intelligence
@@ -157,7 +163,7 @@ diskx prompt [--format json] [--copy]          # print or copy this AI agent gui
   `largest_directories`, `largest_files`, `extensions`, optional `filters` / `filtered`.
 - `file`: `path`, `type`, `symlink`, `sizes` (incl. `cluster_waste_bytes`, `streams_extra_bytes`),
   `links`, `timestamps`, `content` (`detected_type`, `category`, `is_text`, `encoding`,
-  `line_endings`, `extension_mismatch`, `blake3`, `sha256`, `virustotal_url`), `streams` (Windows ADS), `xattrs` (Unix),
+  `line_endings`, `extension_mismatch`, `blake3`, `sha256`, `virustotal_url`, `entropy`, `entropy_label`, `binary`, `ai_model`, `archive`, `sqlite`), `streams` (Windows ADS), `xattrs` (Unix),
   `windows`, `unix`, `mft` (when elevated on NTFS), `storage_flags`, `notes`, `warnings`.
 - `diff`: either real diff (`before`, `after`, `elapsed_seconds`, `totals`, `culprits`,
   `directories`, `files`) or first-run fallback (`mode: "recent_activity_fallback"`, `since_days`,
