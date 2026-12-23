@@ -1,6 +1,6 @@
 [package]
 name = "diskx"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 authors = ["Hariharen S S"]
 description = "High-performance filesystem intelligence CLI (NTFS MFT powered)"

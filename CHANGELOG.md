@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
 ### Added
 
 - **Inline CLI treemap** (`src/treemap.rs`, `--no-treemap`): base `diskx` / `diskx scan` now renders a WizTree-style proportional treemap directly in the terminal with truecolor ANSI tiles, a color-coded detail legend, and Unicode box-drawing fallback when `--color never` or piped.
