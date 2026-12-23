@@ -10,9 +10,9 @@
 //! specific folder(s) responsible for growth instead of repeating every parent folder.
 
 use crate::errors::ScanError;
-use crate::format::{self, human_count, human_size, now_unix, Palette};
+use crate::format::{self, Palette, human_count, human_size, now_unix};
 use crate::model::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
@@ -25,27 +25,27 @@ const DEFAULT_MAX_DIRS: usize = 50_000;
 
 /// Directory where named snapshots are stored.
 pub fn snapshot_dir() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("LOCALAPPDATA") {
-        if !p.is_empty() {
-            return Some(PathBuf::from(p).join("DiskX").join("snapshots"));
-        }
+    if let Some(p) = std::env::var_os("LOCALAPPDATA")
+        && !p.is_empty()
+    {
+        return Some(PathBuf::from(p).join("DiskX").join("snapshots"));
     }
     #[cfg(unix)]
     {
-        if let Some(p) = std::env::var_os("XDG_CACHE_HOME") {
-            if !p.is_empty() {
-                return Some(PathBuf::from(p).join("diskx").join("snapshots"));
-            }
+        if let Some(p) = std::env::var_os("XDG_CACHE_HOME")
+            && !p.is_empty()
+        {
+            return Some(PathBuf::from(p).join("diskx").join("snapshots"));
         }
-        if let Some(p) = std::env::var_os("HOME") {
-            if !p.is_empty() {
-                return Some(
-                    PathBuf::from(p)
-                        .join(".cache")
-                        .join("diskx")
-                        .join("snapshots"),
-                );
-            }
+        if let Some(p) = std::env::var_os("HOME")
+            && !p.is_empty()
+        {
+            return Some(
+                PathBuf::from(p)
+                    .join(".cache")
+                    .join("diskx")
+                    .join("snapshots"),
+            );
         }
     }
     None
@@ -980,25 +980,25 @@ pub fn save_auto_snapshot(res: &ScanResult, max_files: usize) -> Result<PathBuf,
     let path = snap.save_named()?;
 
     // Prune older auto-snapshots for the same target.
-    if let Some(dir) = snapshot_dir() {
-        if let Ok(rd) = fs::read_dir(&dir) {
-            let mut matches: Vec<(String, PathBuf)> = rd
-                .flatten()
-                .filter_map(|ent| {
-                    let p = ent.path();
-                    let fname = p.file_name()?.to_string_lossy().to_string();
-                    if fname.starts_with(&prefix) && fname.ends_with(".dxsnap") {
-                        Some((fname, p))
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-            if matches.len() > MAX_AUTO_PER_TARGET {
-                matches.sort_by(|a, b| b.0.cmp(&a.0));
-                for (_, old_path) in matches.into_iter().skip(MAX_AUTO_PER_TARGET) {
-                    let _ = fs::remove_file(old_path);
+    if let Some(dir) = snapshot_dir()
+        && let Ok(rd) = fs::read_dir(&dir)
+    {
+        let mut matches: Vec<(String, PathBuf)> = rd
+            .flatten()
+            .filter_map(|ent| {
+                let p = ent.path();
+                let fname = p.file_name()?.to_string_lossy().to_string();
+                if fname.starts_with(&prefix) && fname.ends_with(".dxsnap") {
+                    Some((fname, p))
+                } else {
+                    None
                 }
+            })
+            .collect();
+        if matches.len() > MAX_AUTO_PER_TARGET {
+            matches.sort_by(|a, b| b.0.cmp(&a.0));
+            for (_, old_path) in matches.into_iter().skip(MAX_AUTO_PER_TARGET) {
+                let _ = fs::remove_file(old_path);
             }
         }
     }

@@ -4,10 +4,10 @@
 //! capacity, free space, filesystem type, cluster geometry, and whether
 //! DiskX's direct NTFS `$MFT` engine is available.
 
-use crate::format::{self, human_size, now_unix, pct, Palette};
+use crate::format::{self, Palette, human_size, now_unix, pct};
 #[cfg(unix)]
 use crate::scan::portable;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[derive(Clone, Debug)]
 pub struct DriveInfo {
@@ -61,7 +61,7 @@ fn drive_type_label(root: &str) -> &'static str {
 
 #[cfg(windows)]
 pub fn list_drives() -> DrivesReport {
-    use crate::scan::ntfs::volume::{volume_info, VolumeHandle};
+    use crate::scan::ntfs::volume::{VolumeHandle, volume_info};
     use windows_sys::Win32::Storage::FileSystem::GetLogicalDrives;
 
     let mask = unsafe { GetLogicalDrives() };

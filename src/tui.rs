@@ -8,7 +8,7 @@ use crate::util::{extension_label, extension_of};
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use crossterm::execute;
 use crossterm::terminal::{
-    disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
@@ -1344,14 +1344,13 @@ fn reveal_in_file_manager(abs: &std::path::Path, is_dir: bool) -> io::Result<()>
 fn event_loop(terminal: &mut Terminal<CrosstermBackend<Stdout>>, app: &mut App) -> io::Result<()> {
     loop {
         terminal.draw(|f| app.draw(f))?;
-        if event::poll(Duration::from_millis(200))? {
-            if let Event::Key(key) = event::read()? {
-                if key.kind == KeyEventKind::Press || key.kind == KeyEventKind::Repeat {
-                    app.handle_key(key.code, key.modifiers);
-                    if app.should_quit {
-                        break;
-                    }
-                }
+        if event::poll(Duration::from_millis(200))?
+            && let Event::Key(key) = event::read()?
+            && (key.kind == KeyEventKind::Press || key.kind == KeyEventKind::Repeat)
+        {
+            app.handle_key(key.code, key.modifiers);
+            if app.should_quit {
+                break;
             }
         }
     }

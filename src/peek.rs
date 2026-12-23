@@ -207,24 +207,24 @@ fn peek_pe(b: &[u8], high_ent: bool) -> Option<BinaryInfo> {
             0x010B => "PE32".into(),
             _ => "PE".into(),
         };
-        if opt_size >= 70 {
-            if let Some(ss) = u16_le(b, opt + 68) {
-                subsystem = Some(
-                    match ss {
-                        1 => "Native / Driver",
-                        2 => "Windows GUI",
-                        3 => "Windows Console",
-                        7 => "POSIX Console",
-                        9 => "Windows CE GUI",
-                        10 => "EFI Application",
-                        11 => "EFI Boot Driver",
-                        12 => "EFI Runtime Driver",
-                        16 => "Windows Boot App",
-                        _ => "Other",
-                    }
-                    .to_string(),
-                );
-            }
+        if opt_size >= 70
+            && let Some(ss) = u16_le(b, opt + 68)
+        {
+            subsystem = Some(
+                match ss {
+                    1 => "Native / Driver",
+                    2 => "Windows GUI",
+                    3 => "Windows Console",
+                    7 => "POSIX Console",
+                    9 => "Windows CE GUI",
+                    10 => "EFI Application",
+                    11 => "EFI Boot Driver",
+                    12 => "EFI Runtime Driver",
+                    16 => "Windows Boot App",
+                    _ => "Other",
+                }
+                .to_string(),
+            );
         }
     }
 
@@ -352,11 +352,11 @@ pub fn peek_ai_model(f: &mut File, sample: &[u8], logical_bytes: u64) -> Option<
         if logical_bytes > buf.len() as u64 && buf.len() < MAX_GGUF_READ {
             let want = (MAX_GGUF_READ - buf.len()).min((logical_bytes - buf.len() as u64) as usize);
             let mut extra = vec![0u8; want];
-            if f.seek(SeekFrom::Start(buf.len() as u64)).is_ok() {
-                if let Ok(n) = f.read(&mut extra) {
-                    extra.truncate(n);
-                    buf.extend_from_slice(&extra);
-                }
+            if f.seek(SeekFrom::Start(buf.len() as u64)).is_ok()
+                && let Ok(n) = f.read(&mut extra)
+            {
+                extra.truncate(n);
+                buf.extend_from_slice(&extra);
             }
         }
         return parse_gguf_header(&buf);
@@ -451,11 +451,7 @@ pub fn parse_gguf_header(buf: &[u8]) -> Option<AiModelInfo> {
             }
             _ => return None,
         }
-        if *p > b.len() {
-            None
-        } else {
-            Some(())
-        }
+        if *p > b.len() { None } else { Some(()) }
     };
 
     for _ in 0..kv_count.min(256) {
@@ -542,10 +538,10 @@ pub fn parse_safetensors_header(json_bytes: &[u8]) -> Option<AiModelInfo> {
 
     for (k, v) in obj {
         if k == "__metadata__" {
-            if let Some(meta) = v.as_object() {
-                if let Some(fmt) = meta.get("format").and_then(|x| x.as_str()) {
-                    format_tag = Some(fmt.to_string());
-                }
+            if let Some(meta) = v.as_object()
+                && let Some(fmt) = meta.get("format").and_then(|x| x.as_str())
+            {
+                format_tag = Some(fmt.to_string());
             }
             continue;
         }
@@ -665,19 +661,17 @@ pub fn peek_zip(f: &mut File, sample: &[u8], logical_bytes: u64) -> Option<Archi
     if (total_entries == 0xFFFF || cd_size == 0xFFFF_FFFF || cd_offset == 0xFFFF_FFFF)
         && eocd_pos >= 20
         && &tail[eocd_pos - 20..eocd_pos - 16] == b"PK\x06\x07"
+        && let Some(z64_off) = u64_le(&tail, eocd_pos - 12)
+        && z64_off + 56 <= logical_bytes
     {
-        if let Some(z64_off) = u64_le(&tail, eocd_pos - 12) {
-            if z64_off + 56 <= logical_bytes {
-                let mut z64 = [0u8; 56];
-                if f.seek(SeekFrom::Start(z64_off)).is_ok()
-                    && f.read_exact(&mut z64).is_ok()
-                    && &z64[0..4] == b"PK\x06\x06"
-                {
-                    total_entries = u64_le(&z64, 32).unwrap_or(total_entries);
-                    cd_size = u64_le(&z64, 40).unwrap_or(cd_size);
-                    cd_offset = u64_le(&z64, 48).unwrap_or(cd_offset);
-                }
-            }
+        let mut z64 = [0u8; 56];
+        if f.seek(SeekFrom::Start(z64_off)).is_ok()
+            && f.read_exact(&mut z64).is_ok()
+            && &z64[0..4] == b"PK\x06\x06"
+        {
+            total_entries = u64_le(&z64, 32).unwrap_or(total_entries);
+            cd_size = u64_le(&z64, 40).unwrap_or(cd_size);
+            cd_offset = u64_le(&z64, 48).unwrap_or(cd_offset);
         }
     }
 

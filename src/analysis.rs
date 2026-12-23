@@ -3,7 +3,7 @@
 
 use crate::format::{filetime_to_unix, now_unix};
 use crate::model::*;
-use crate::util::{extension_label, extension_of, glob_match, FileFilter, Progress};
+use crate::util::{FileFilter, Progress, extension_label, extension_of, glob_match};
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fs::File;

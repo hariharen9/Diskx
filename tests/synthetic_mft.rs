@@ -238,12 +238,16 @@ fn hard_links_dos_names_and_deleted_records() {
             res.entries[i as usize].is_link_dup,
         ));
     }
-    assert!(found
-        .iter()
-        .any(|(n, r, dup)| n == "shared.bin" && *r == 100 && !*dup));
-    assert!(found
-        .iter()
-        .any(|(n, r, dup)| n == "linked.bin" && *r == 100 && *dup));
+    assert!(
+        found
+            .iter()
+            .any(|(n, r, dup)| n == "shared.bin" && *r == 100 && !*dup)
+    );
+    assert!(
+        found
+            .iter()
+            .any(|(n, r, dup)| n == "linked.bin" && *r == 100 && *dup)
+    );
     assert!(
         !found.iter().any(|(n, _, _)| n == "SHARED~1.BIN"),
         "DOS name should be filtered"

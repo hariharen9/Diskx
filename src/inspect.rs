@@ -1,10 +1,10 @@
 //! Deep, read-only single-file forensics for Windows (NTFS + Win32) and Unix (macOS/Linux).
 
 use crate::errors::ScanError;
-use crate::format::{self, human_count, human_size, Palette};
+use crate::format::{self, Palette, human_count, human_size};
 use crate::scan::{self, portable};
 use crate::util::extension_of;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
@@ -578,11 +578,11 @@ fn inspect_content(
     info.ai_model = crate::peek::peek_ai_model(&mut f, &sample, logical_bytes);
     info.archive = crate::peek::peek_zip(&mut f, &sample, logical_bytes);
     info.sqlite = crate::peek::peek_sqlite(&sample);
-    if let Some(ref m) = info.ai_model {
-        if info.category == "binary" || info.category == "unknown" {
-            info.detected_type = format!("{} model", m.format);
-            info.category = "ai-model".to_string();
-        }
+    if let Some(ref m) = info.ai_model
+        && (info.category == "binary" || info.category == "unknown")
+    {
+        info.detected_type = format!("{} model", m.format);
+        info.category = "ai-model".to_string();
     }
 
     if !expected_exts.is_empty() {
@@ -798,15 +798,15 @@ fn inspect_windows(
     use_mft: bool,
 ) -> WindowsDetails {
     use crate::scan::ntfs::mft::parse_record;
-    use crate::scan::ntfs::volume::{to_wide_path, VolumeHandle};
+    use crate::scan::ntfs::volume::{VolumeHandle, to_wide_path};
     use std::os::windows::fs::MetadataExt;
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, FindClose, FindFirstFileNameW, FindFirstStreamW, FindNextFileNameW,
-        FindNextStreamW, FindStreamInfoStandard, GetCompressedFileSizeW,
-        GetFileInformationByHandle, GetFinalPathNameByHandleW, BY_HANDLE_FILE_INFORMATION,
-        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE,
-        FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, WIN32_FIND_STREAM_DATA,
+        BY_HANDLE_FILE_INFORMATION, CreateFileW, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        FindClose, FindFirstFileNameW, FindFirstStreamW, FindNextFileNameW, FindNextStreamW,
+        FindStreamInfoStandard, GetCompressedFileSizeW, GetFileInformationByHandle,
+        GetFinalPathNameByHandleW, OPEN_EXISTING, WIN32_FIND_STREAM_DATA,
     };
 
     const ATTR_READONLY: u32 = 0x1;
@@ -978,58 +978,54 @@ fn inspect_windows(
 
     // Optional elevated NTFS $MFT record internals.
     let mut mft_info: Option<MftFileInfo> = None;
-    if use_mft && !volume_name.is_empty() {
-        if let Some(rec_num) = wm.file_id {
-            if let Ok(vol) = VolumeHandle::open(volume_name, sector_size) {
-                if let Ok(vdata) = vol.ntfs_data() {
-                    let rec_size = vdata.bytes_per_file_record_segment as usize;
-                    let cluster = vdata.bytes_per_cluster as u64;
-                    if (512..=65536).contains(&rec_size) && cluster > 0 {
-                        let rec0_off = (vdata.mft_start_lcn as u64).saturating_mul(cluster);
-                        let mut buf0 = vec![0u8; rec_size];
-                        if vol.read_exact_at(rec0_off, &mut buf0).is_ok() {
-                            let p0 = parse_record(&mut buf0, 0, true);
-                            let mut target_buf = vec![0u8; rec_size];
-                            let target_off = rec_num.saturating_mul(rec_size as u64);
-                            let mut read_ok = false;
-                            for r in &p0.data_runs {
-                                let s = r.vcn.saturating_mul(cluster);
-                                let e = s.saturating_add(r.len.saturating_mul(cluster));
-                                if target_off >= s && target_off + rec_size as u64 <= e {
-                                    if let Some(lcn) = r.lcn {
-                                        let disk = lcn
-                                            .saturating_mul(cluster)
-                                            .saturating_add(target_off - s);
-                                        if vol.read_exact_at(disk, &mut target_buf).is_ok() {
-                                            read_ok = true;
-                                        }
-                                    }
-                                    break;
-                                }
-                            }
-                            if read_ok {
-                                let pr = parse_record(&mut target_buf, rec_num, true);
-                                if pr.valid && pr.in_use {
-                                    let sparse_extents =
-                                        pr.data_runs.iter().filter(|r| r.lcn.is_none()).count();
-                                    let extent_count = pr.data_runs.len();
-                                    let resident =
-                                        pr.has_data && extent_count == 0 && pr.allocated == 0;
-                                    mft_info = Some(MftFileInfo {
-                                        record_num: rec_num,
-                                        sequence: pr.seq,
-                                        hard_links: pr.hard_links,
-                                        record_flags: pr.flags,
-                                        resident,
-                                        logical_bytes: pr.logical.max(logical_bytes),
-                                        allocated_bytes: pr.allocated,
-                                        extent_count,
-                                        sparse_extents,
-                                        fragmented: extent_count > 1,
-                                    });
-                                }
+    if use_mft
+        && !volume_name.is_empty()
+        && let Some(rec_num) = wm.file_id
+        && let Ok(vol) = VolumeHandle::open(volume_name, sector_size)
+        && let Ok(vdata) = vol.ntfs_data()
+    {
+        let rec_size = vdata.bytes_per_file_record_segment as usize;
+        let cluster = vdata.bytes_per_cluster as u64;
+        if (512..=65536).contains(&rec_size) && cluster > 0 {
+            let rec0_off = (vdata.mft_start_lcn as u64).saturating_mul(cluster);
+            let mut buf0 = vec![0u8; rec_size];
+            if vol.read_exact_at(rec0_off, &mut buf0).is_ok() {
+                let p0 = parse_record(&mut buf0, 0, true);
+                let mut target_buf = vec![0u8; rec_size];
+                let target_off = rec_num.saturating_mul(rec_size as u64);
+                let mut read_ok = false;
+                for r in &p0.data_runs {
+                    let s = r.vcn.saturating_mul(cluster);
+                    let e = s.saturating_add(r.len.saturating_mul(cluster));
+                    if target_off >= s && target_off + rec_size as u64 <= e {
+                        if let Some(lcn) = r.lcn {
+                            let disk = lcn.saturating_mul(cluster).saturating_add(target_off - s);
+                            if vol.read_exact_at(disk, &mut target_buf).is_ok() {
+                                read_ok = true;
                             }
                         }
+                        break;
+                    }
+                }
+                if read_ok {
+                    let pr = parse_record(&mut target_buf, rec_num, true);
+                    if pr.valid && pr.in_use {
+                        let sparse_extents =
+                            pr.data_runs.iter().filter(|r| r.lcn.is_none()).count();
+                        let extent_count = pr.data_runs.len();
+                        let resident = pr.has_data && extent_count == 0 && pr.allocated == 0;
+                        mft_info = Some(MftFileInfo {
+                            record_num: rec_num,
+                            sequence: pr.seq,
+                            hard_links: pr.hard_links,
+                            record_flags: pr.flags,
+                            resident,
+                            logical_bytes: pr.logical.max(logical_bytes),
+                            allocated_bytes: pr.allocated,
+                            extent_count,
+                            sparse_extents,
+                            fragmented: extent_count > 1,
+                        });
                     }
                 }
             }
@@ -1528,10 +1524,10 @@ pub fn print_file_report(r: &FileReport, pal: &Palette) {
     let kv = |k: &str, v: String| println!("  {}  {}", pal.gray(&format::pad(k, 17, false)), v);
 
     kv("Path", pal.bold(&r.path));
-    if let Some(ref c) = r.canonical_path {
-        if c != &r.path {
-            kv("Canonical", c.clone());
-        }
+    if let Some(ref c) = r.canonical_path
+        && c != &r.path
+    {
+        kv("Canonical", c.clone());
     }
     let type_str = if r.is_symlink {
         format!(
@@ -1580,7 +1576,7 @@ pub fn print_file_report(r: &FileReport, pal: &Palette) {
     if let Some(ref url) = r.content.virustotal_url {
         kv("VirusTotal", pal.cyan(url));
     }
-    if let (Some(ent), Some(ref lbl)) = (r.content.entropy, &r.content.entropy_label) {
+    if let (Some(ent), Some(lbl)) = (r.content.entropy, &r.content.entropy_label) {
         let ent_s = format!("{:.2} / 8.00  ·  {}", ent, lbl);
         kv(
             "Entropy",

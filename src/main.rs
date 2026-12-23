@@ -1,12 +1,12 @@
 use clap::{CommandFactory, Parser};
 use diskx::cli::*;
-use diskx::format::{human_size, now_unix, Palette};
+use diskx::format::{Palette, human_size, now_unix};
 use diskx::model::*;
 use diskx::{
     analysis, apps, brief, cache, drives, folder_inspect, format, git_info, health, inspect, mcp,
     origins, output, prompt, recent, report, scan, snapshot, tui, util,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 fn main() {
@@ -138,21 +138,21 @@ fn cmd_scan(c: ScanCmd) -> Result<(), String> {
     let pal = Palette::new(c.out.color.into());
     // If the user ran `diskx <filename>` (a single file or symlink rather than a directory),
     // automatically run deep single-file inspection instead of failing.
-    if c.scan.volume.is_none() {
-        if let Some(ref p) = c.scan.path {
-            let norm = scan::normalize_path(p);
-            if let Ok(meta) = std::fs::symlink_metadata(&norm) {
-                if !meta.file_type().is_dir() {
-                    let report = inspect::inspect_file(&norm, &inspect::InspectOptions::default())
-                        .map_err(|e| e.to_string())?;
-                    if c.out.json || c.out.yaml {
-                        let v = inspect::file_report_json(&report);
-                        return emit_structured(&v, &c.out);
-                    }
-                    inspect::print_file_report(&report, &pal);
-                    return Ok(());
-                }
+    if c.scan.volume.is_none()
+        && let Some(ref p) = c.scan.path
+    {
+        let norm = scan::normalize_path(p);
+        if let Ok(meta) = std::fs::symlink_metadata(&norm)
+            && !meta.file_type().is_dir()
+        {
+            let report = inspect::inspect_file(&norm, &inspect::InspectOptions::default())
+                .map_err(|e| e.to_string())?;
+            if c.out.json || c.out.yaml {
+                let v = inspect::file_report_json(&report);
+                return emit_structured(&v, &c.out);
             }
+            inspect::print_file_report(&report, &pal);
+            return Ok(());
         }
     }
     let res = do_scan(&c.scan)?;
@@ -464,16 +464,14 @@ fn copy_to_clipboard(text: &str) -> Result<(), String> {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
+            && let Some(mut stdin) = child.stdin.take()
+            && stdin.write_all(text.as_bytes()).is_ok()
         {
-            if let Some(mut stdin) = child.stdin.take() {
-                if stdin.write_all(text.as_bytes()).is_ok() {
-                    drop(stdin);
-                    if let Ok(status) = child.wait() {
-                        if status.success() {
-                            return Ok(());
-                        }
-                    }
-                }
+            drop(stdin);
+            if let Ok(status) = child.wait()
+                && status.success()
+            {
+                return Ok(());
             }
         }
     }
@@ -914,7 +912,7 @@ fn cmd_info(c: InfoCmd) -> Result<(), String> {
 
     #[cfg(windows)]
     {
-        use diskx::scan::ntfs::volume::{resolve_file_id, volume_root_for, VolumeHandle};
+        use diskx::scan::ntfs::volume::{VolumeHandle, resolve_file_id, volume_root_for};
         if let Ok((id, _serial)) = resolve_file_id(&target) {
             file_id = Some(id);
         }

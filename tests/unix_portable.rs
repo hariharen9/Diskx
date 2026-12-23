@@ -73,10 +73,12 @@ fn unix_portable_handles_links_sparse_symlinks_and_volumes() {
 
     // Volume statistics come from statvfs / statfs.
     assert!(j["meta"]["volume"]["total_bytes"].as_u64().unwrap() > 0);
-    assert!(!j["meta"]["volume"]["filesystem"]
-        .as_str()
-        .unwrap()
-        .is_empty());
+    assert!(
+        !j["meta"]["volume"]["filesystem"]
+            .as_str()
+            .unwrap()
+            .is_empty()
+    );
 
     // Sparse file: 1 MiB logical, 0 allocated.
     let files = j["largest_files"].as_array().unwrap();
@@ -109,9 +111,10 @@ fn unix_portable_handles_links_sparse_symlinks_and_volumes() {
     let folders = run_json(&["folders", &p, "--json", "--no-progress", "--top", "50"]);
     let dirs = folders["directories"].as_array().unwrap();
     assert!(!dirs.is_empty());
-    assert!(dirs
-        .iter()
-        .all(|d| !d["path"].as_str().unwrap().starts_with("dir_link")));
+    assert!(
+        dirs.iter()
+            .all(|d| !d["path"].as_str().unwrap().starts_with("dir_link"))
+    );
 
     // `--volume` accepts an absolute mount path on Unix.
     let vol = run_json(&["scan", "--volume", &p, "--json", "--no-progress"]);
@@ -121,10 +124,12 @@ fn unix_portable_handles_links_sparse_symlinks_and_volumes() {
     // `info` reports the MFT engine as unavailable with a clear reason.
     let info = run_json(&["info", &p, "--json"]);
     assert_eq!(info["mft_engine_available"], false);
-    assert!(info["mft_engine_error"]
-        .as_str()
-        .unwrap()
-        .contains("Windows"));
+    assert!(
+        info["mft_engine_error"]
+            .as_str()
+            .unwrap()
+            .contains("Windows")
+    );
     assert!(info["volume"]["total_bytes"].as_u64().unwrap() > 0);
 
     // Explicit NTFS engine fails clearly on Unix.
@@ -135,9 +140,11 @@ fn unix_portable_handles_links_sparse_symlinks_and_volumes() {
     // Cache flags are accepted on portable scans and explained in warnings.
     let cached = run_json(&["scan", &p, "--cache", "--json", "--no-progress"]);
     let warnings = cached["meta"]["warnings"].as_array().unwrap();
-    assert!(warnings
-        .iter()
-        .any(|w| w.as_str().unwrap().contains("cache")));
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.as_str().unwrap().contains("cache"))
+    );
 
     let _ = fs::remove_dir_all(&base);
 }

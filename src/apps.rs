@@ -11,10 +11,10 @@
 //! - `reason`: human-readable explanation
 //! - `suggested_command`: safe, native ecosystem command (advisory only; never executed)
 
-use crate::format::{self, human_count, human_size, pct, Palette};
+use crate::format::{self, Palette, human_count, human_size, pct};
 use crate::model::*;
 use crate::util::extension_of;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug)]

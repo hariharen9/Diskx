@@ -1,8 +1,8 @@
 //! Small utilities: glob matching, extension extraction, progress reporting.
 
 use std::io::{IsTerminal, Write};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -170,10 +170,10 @@ impl FileFilter {
     pub fn matches(&self, res: &crate::model::ScanResult, idx: u32) -> bool {
         let e = &res.entries[idx as usize];
         let name = res.name(idx);
-        if let Some(g) = &self.name_glob {
-            if !matches_filter(Some(g), name) {
-                return false;
-            }
+        if let Some(g) = &self.name_glob
+            && !matches_filter(Some(g), name)
+        {
+            return false;
         }
         if !self.extensions.is_empty() {
             let ext = extension_of(name).unwrap_or_default();
@@ -181,15 +181,15 @@ impl FileFilter {
                 return false;
             }
         }
-        if let Some(min) = self.min_size {
-            if e.logical < min {
-                return false;
-            }
+        if let Some(min) = self.min_size
+            && e.logical < min
+        {
+            return false;
         }
-        if let Some(max) = self.max_size {
-            if e.logical > max {
-                return false;
-            }
+        if let Some(max) = self.max_size
+            && e.logical > max
+        {
+            return false;
         }
         if self.older_than_days.is_some() || self.newer_than_days.is_some() {
             let unix = crate::format::filetime_to_unix(e.modified);

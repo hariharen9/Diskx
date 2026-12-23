@@ -13,7 +13,7 @@ use crate::analysis;
 use crate::apps;
 use crate::model::*;
 use crate::util::FileFilter;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashSet;
 
 #[derive(Clone, Debug, Default)]

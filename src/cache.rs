@@ -21,15 +21,15 @@ pub fn cache_dir() -> Option<PathBuf> {
     }
     #[cfg(unix)]
     {
-        if let Some(p) = std::env::var_os("XDG_CACHE_HOME") {
-            if !p.is_empty() {
-                return Some(PathBuf::from(p).join("diskx"));
-            }
+        if let Some(p) = std::env::var_os("XDG_CACHE_HOME")
+            && !p.is_empty()
+        {
+            return Some(PathBuf::from(p).join("diskx"));
         }
-        if let Some(p) = std::env::var_os("HOME") {
-            if !p.is_empty() {
-                return Some(PathBuf::from(p).join(".cache").join("diskx"));
-            }
+        if let Some(p) = std::env::var_os("HOME")
+            && !p.is_empty()
+        {
+            return Some(PathBuf::from(p).join(".cache").join("diskx"));
         }
     }
     None

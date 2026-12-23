@@ -39,24 +39,28 @@ fn git_repo_detection_and_classification() {
     fs::create_dir_all(repo.join("target")).unwrap();
 
     // Initialize repo.
-    assert!(Command::new("git")
-        .args(["init", "-q"])
-        .current_dir(&repo)
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&repo)
+            .status()
+            .unwrap()
+            .success()
+    );
 
     fs::write(repo.join(".gitignore"), "target/\n").unwrap();
     fs::write(repo.join("src").join("main.rs"), vec![b'a'; 1000]).unwrap();
     fs::write(repo.join("target").join("build.bin"), vec![b'b'; 8192]).unwrap();
     fs::write(repo.join("notes.tmp"), vec![b'c'; 512]).unwrap();
 
-    assert!(Command::new("git")
-        .args(["add", ".gitignore", "src/main.rs"])
-        .current_dir(&repo)
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new("git")
+            .args(["add", ".gitignore", "src/main.rs"])
+            .current_dir(&repo)
+            .status()
+            .unwrap()
+            .success()
+    );
 
     // Scan the parent workspace folder: should auto-detect `demo-repo`.
     let wp = workspace.to_string_lossy().to_string();

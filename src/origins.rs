@@ -8,9 +8,10 @@
 //! On macOS/Linux, `:Zone.Identifier` ADS does not exist; the command exits
 //! cleanly with `supported: false` and a clear explanatory note.
 
-use crate::format::{self, human_count, human_size, pct, Palette};
+use crate::format::{self, Palette, human_count, human_size, pct};
 use crate::model::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
+#[cfg(windows)]
 use std::collections::HashMap;
 
 #[derive(Clone, Debug)]
@@ -122,16 +123,11 @@ fn read_zone_identifier(path: &std::path::Path) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-#[cfg(not(windows))]
-fn read_zone_identifier(_path: &std::path::Path) -> Option<String> {
-    None
-}
-
 pub fn analyze_origins(res: &ScanResult, top: usize) -> OriginsReport {
     #[cfg(not(windows))]
     {
         let _ = top;
-        return OriginsReport {
+        OriginsReport {
             target: res.meta.target.clone(),
             supported: false,
             note: Some(
@@ -142,7 +138,7 @@ pub fn analyze_origins(res: &ScanResult, top: usize) -> OriginsReport {
             total_logical_bytes: 0,
             domains: Vec::new(),
             top_files: Vec::new(),
-        };
+        }
     }
 
     #[cfg(windows)]

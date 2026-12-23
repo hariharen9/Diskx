@@ -10,9 +10,9 @@
 //! Uses `git ls-files -z` (read-only) for exact Git classification, then sums
 //! sizes straight from DiskX's in-memory `ScanResult` with zero extra `stat()` calls.
 
-use crate::format::{self, human_count, human_size, pct, Palette};
+use crate::format::{self, Palette, human_count, human_size, pct};
 use crate::model::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -68,11 +68,7 @@ pub struct GitScanReport {
 
 fn norm_slash(s: &str) -> String {
     let s = s.replace('\\', "/");
-    if cfg!(windows) {
-        s.to_lowercase()
-    } else {
-        s
-    }
+    if cfg!(windows) { s.to_lowercase() } else { s }
 }
 
 fn git_is_available() -> bool {
@@ -309,15 +305,14 @@ pub fn analyze_git_repos(res: &ScanResult, top: usize) -> GitScanReport {
             .arg(&target_path)
             .args(["rev-parse", "--show-toplevel"])
             .output()
+            && out.status.success()
         {
-            if out.status.success() {
-                let top_dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                if !top_dir.is_empty() {
-                    rep.warnings.push(format!(
+            let top_dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !top_dir.is_empty() {
+                rep.warnings.push(format!(
                         "Target is inside git repository '{}'; run `diskx git \"{}\"` to analyze the whole repo.",
                         top_dir, top_dir
                     ));
-                }
             }
         }
     }

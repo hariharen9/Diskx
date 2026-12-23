@@ -6,9 +6,9 @@
 //! - **Case-collision traps**: sibling entries whose lowercased names collide
 //! - **MAX_PATH landmines**: paths approaching/exceeding the legacy 260-char Windows limit
 
-use crate::format::{self, human_count, human_size, Palette};
+use crate::format::{self, Palette, human_count, human_size};
 use crate::model::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 #[derive(Clone, Debug)]

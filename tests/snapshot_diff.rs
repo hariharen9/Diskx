@@ -140,20 +140,24 @@ fn snapshot_save_list_diff_and_delete() {
     let lv: Value = serde_json::from_slice(&list.stdout).unwrap();
     let snaps = lv["snapshots"].as_array().unwrap();
     assert!(snaps.iter().any(|s| s["name"] == "before"));
-    assert!(snaps
-        .iter()
-        .any(|s| s["name"].as_str().unwrap().starts_with("auto-")));
+    assert!(
+        snaps
+            .iter()
+            .any(|s| s["name"].as_str().unwrap().starts_with("auto-"))
+    );
 
     // 6) Delete "before".
     let del = run_with_cache(&["snapshot", "delete", "before"], &cache);
     assert!(del.status.success());
     let list2 = run_with_cache(&["snapshot", "list", "--json"], &cache);
     let lv2: Value = serde_json::from_slice(&list2.stdout).unwrap();
-    assert!(!lv2["snapshots"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|s| s["name"] == "before"));
+    assert!(
+        !lv2["snapshots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["name"] == "before")
+    );
 
     let _ = fs::remove_dir_all(&root);
     let _ = fs::remove_dir_all(&cache);
@@ -238,11 +242,13 @@ fn auto_diff_works_with_zero_manual_snapshots() {
     assert_eq!(v2["command"], "diff");
     assert!(v2.get("mode").is_none(), "expected real diff, got {:?}", v2);
     assert_eq!(v2["totals"]["logical_delta_bytes"], 32_768);
-    assert!(v2["culprits"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|c| c["path"].as_str().unwrap().contains("logs")));
+    assert!(
+        v2["culprits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["path"].as_str().unwrap().contains("logs"))
+    );
 
     let _ = fs::remove_dir_all(&root);
     let _ = fs::remove_dir_all(&cache);

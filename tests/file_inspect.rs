@@ -108,10 +108,12 @@ fn inspect_magic_bytes_and_extension_mismatch() {
     assert!(out.status.success());
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(v["content"]["category"], "image");
-    assert!(v["content"]["detected_type"]
-        .as_str()
-        .unwrap()
-        .contains("PNG"));
+    assert!(
+        v["content"]["detected_type"]
+            .as_str()
+            .unwrap()
+            .contains("PNG")
+    );
     assert!(v["content"]["extension_mismatch"].is_string());
     assert!(v["content"]["blake3"].is_null());
 

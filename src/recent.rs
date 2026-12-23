@@ -4,9 +4,9 @@
 //! Answers "my drive just dropped 8 GB — what just wrote here?" in one second.
 
 use crate::analysis::SortKey;
-use crate::format::{self, filetime_to_unix, human_count, human_size, now_unix, Palette};
+use crate::format::{self, Palette, filetime_to_unix, human_count, human_size, now_unix};
 use crate::model::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[derive(Clone, Debug)]
 pub struct RecentFile {

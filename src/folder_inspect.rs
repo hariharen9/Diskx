@@ -7,10 +7,10 @@
 //! and largest children/files.
 
 use crate::analysis::{self, DirRow, ExtRow, FileRow, SortKey};
-use crate::format::{self, filetime_to_unix, human_count, human_size, now_unix, pct, Palette};
+use crate::format::{self, Palette, filetime_to_unix, human_count, human_size, now_unix, pct};
 use crate::model::*;
-use crate::util::{extension_of, FileFilter};
-use serde_json::{json, Value};
+use crate::util::{FileFilter, extension_of};
+use serde_json::{Value, json};
 
 #[derive(Clone, Debug)]
 pub struct CategoryShare {

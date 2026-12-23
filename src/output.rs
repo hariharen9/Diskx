@@ -4,7 +4,7 @@ use crate::analysis::*;
 use crate::format::*;
 use crate::model::*;
 use crate::util::FileFilter;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;

@@ -8,12 +8,12 @@
 use crate::analysis::{self, SortKey};
 use crate::apps;
 use crate::folder_inspect;
-use crate::format::{self, human_count, human_size, pct, Palette};
+use crate::format::{self, Palette, human_count, human_size, pct};
 use crate::git_info;
 use crate::model::*;
 use crate::reclaim::{self, ReclaimSummary};
 use crate::snapshot;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[derive(Clone, Debug)]
 pub struct BriefDriver {

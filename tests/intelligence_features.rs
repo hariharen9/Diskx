@@ -85,11 +85,13 @@ fn folder_forensics_classifies_rust_project_and_caches() {
     assert_eq!(v["command"], "folder");
     assert_eq!(v["classification"]["kind"], "rust_project");
     assert_eq!(v["classification"]["risk"], "user_data");
-    assert!(v["nested_caches"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|d| d["path"] == "target"));
+    assert!(
+        v["nested_caches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["path"] == "target")
+    );
     assert!(v["sizes"]["logical_bytes"].as_u64().unwrap() >= 4096);
 
     // `diskx inspect <dir>` routes to folder forensics automatically
@@ -221,12 +223,16 @@ fn apps_fingerprints_ai_and_dev_ecosystems_with_risk_and_commands() {
     assert!(items.iter().any(|i| i["ecosystem"] == "cargo_target"
         && i["risk"] == "regenerable"
         && i["suggested_command"] == "cargo clean"));
-    assert!(items
-        .iter()
-        .any(|i| i["ecosystem"] == "npm" && i["risk"] == "regenerable"));
-    assert!(items
-        .iter()
-        .any(|i| i["ecosystem"] == "python_venv" && i["risk"] == "regenerable"));
+    assert!(
+        items
+            .iter()
+            .any(|i| i["ecosystem"] == "npm" && i["risk"] == "regenerable")
+    );
+    assert!(
+        items
+            .iter()
+            .any(|i| i["ecosystem"] == "python_venv" && i["risk"] == "regenerable")
+    );
 
     // Alias `diskx caches` works identically
     let v2 = run_json(&["caches", &p, "--json", "--no-progress", "--color", "never"]);
@@ -298,11 +304,13 @@ fn recent_health_and_origins_commands_work() {
     let h = run_json(&["health", &p, "--json", "--no-progress", "--color", "never"]);
     assert_eq!(h["schema"], "diskx/v1");
     assert_eq!(h["command"], "health");
-    assert!(h["tiny_hotspots"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|x| x["path"] == "tiny" && x["direct_files"] == 110));
+    assert!(
+        h["tiny_hotspots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["path"] == "tiny" && x["direct_files"] == 110)
+    );
 
     // `diskx origins <dir>` runs cleanly on all platforms
     let orig = run_json(&["origins", &p, "--json", "--no-progress", "--color", "never"]);

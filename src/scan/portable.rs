@@ -6,14 +6,14 @@
 
 use crate::errors::ScanError;
 use crate::model::*;
-use crate::scan::{display_path, ScanOptions};
+use crate::scan::{ScanOptions, display_path};
 use crate::util::Progress;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
 #[cfg(windows)]
@@ -99,10 +99,10 @@ fn unix_fs_name(target: &Path) -> String {
         let mut s: libc::statfs = unsafe { std::mem::zeroed() };
         if unsafe { libc::statfs(c.as_ptr(), &mut s) } == 0 {
             let name = unsafe { std::ffi::CStr::from_ptr(s.f_fstypename.as_ptr()) };
-            if let Ok(n) = name.to_str() {
-                if !n.is_empty() {
-                    return n.to_string();
-                }
+            if let Ok(n) = name.to_str()
+                && !n.is_empty()
+            {
+                return n.to_string();
             }
         }
     }
@@ -397,12 +397,12 @@ fn walk_dir(dir: &Path, parent_idx: u32, ctx: &Ctx) {
                 it.modified,
             );
             e.parent = parent_idx;
-            if it.kind == KIND_FILE && it.nlink > 1 {
-                if let Some(key) = it.inode {
-                    if s.seen_inodes.insert(key, ()).is_some() {
-                        e.is_link_dup = true;
-                    }
-                }
+            if it.kind == KIND_FILE
+                && it.nlink > 1
+                && let Some(key) = it.inode
+                && s.seen_inodes.insert(key, ()).is_some()
+            {
+                e.is_link_dup = true;
             }
             s.entries.push(e);
             if let Some(p) = it.recurse {

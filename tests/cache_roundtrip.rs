@@ -5,7 +5,8 @@ use diskx::scan::ntfs::parse_mft_stream;
 fn cache_save_load_roundtrip_and_validation() {
     let dir = std::env::temp_dir().join(format!("diskx-cache-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    std::env::set_var("LOCALAPPDATA", &dir);
+    // SAFETY: this test binary runs a single test, so no other thread reads the environment.
+    unsafe { std::env::set_var("LOCALAPPDATA", &dir) };
 
     let data = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -40,22 +41,28 @@ fn cache_save_load_roundtrip_and_validation() {
     assert!(kids.iter().any(|n| n == "$MFT"));
 
     // Any change in the validation stamp invalidates the cache.
-    assert!(cache::load(CacheStamp {
-        next_usn: 1001,
-        ..stamp
-    })
-    .is_none());
-    assert!(cache::load(CacheStamp {
-        journal_id: 43,
-        ..stamp
-    })
-    .is_none());
+    assert!(
+        cache::load(CacheStamp {
+            next_usn: 1001,
+            ..stamp
+        })
+        .is_none()
+    );
+    assert!(
+        cache::load(CacheStamp {
+            journal_id: 43,
+            ..stamp
+        })
+        .is_none()
+    );
     assert!(cache::load(CacheStamp { serial: 1, ..stamp }).is_none());
-    assert!(cache::load(CacheStamp {
-        mft_valid_length: 1,
-        ..stamp
-    })
-    .is_none());
+    assert!(
+        cache::load(CacheStamp {
+            mft_valid_length: 1,
+            ..stamp
+        })
+        .is_none()
+    );
 
     // Corrupting the payload must invalidate the cache too.
     let mut bytes = std::fs::read(&p).unwrap();
