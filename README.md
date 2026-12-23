@@ -62,7 +62,8 @@ diskx explore                          # interactive TUI with treemap
 - **Git repository storage breakdown** (`diskx git`): auto-detects Git repositories (single repo or multi-repo workspace) from the in-memory index and classifies `tracked`, `ignored`, `untracked`, and `.git` sizes with top ignored directories and zero extra `stat()` calls.
 - **Scriptable output**: stable `diskx/v1` JSON and YAML for every command (including **`diskx tree --json/--yaml`**), token-efficient **`--compact`** mode, self-contained **HTML reports** (`diskx report`) with Executive Brief, deduplicated reclaim breakdown, Apps & Ecosystems panel, and an interactive proportional treemap, full entry-level CSV export (`--csv FILE` or `-` for stdout), shell completions.
 - **AI & agent ready**: built-in **MCP stdio server** (`diskx mcp`) with 21 tools, an **in-memory session cache** (`scan` once, query many), read-only `annotations`, `compact: true` / `refresh: true`, and `--guide` / `--print-config`; `diskx prompt` prints a ready-to-use agent guide; `AGENTS.md` documents usage for coding agents.
-- **Interactive TUI** (`diskx explore`): directory explorer with sorting, live search, extension filter, metadata popup, open in file manager, rescan, largest-files view, extension view and a proportional terminal **treemap**.
+- **Inline CLI treemap** (`diskx` / `diskx scan`): renders a WizTree-style proportional treemap directly in the terminal with truecolor ANSI tiles, a color-coded legend for tiny slivers, and Unicode box-drawing fallback (`--no-treemap` to hide).
+- **Interactive TUI** (`diskx explore`): directory explorer with sorting, live search, extension filter, metadata popup, open in file manager, rescan, largest-files view, extension view, and a proportional terminal **treemap** with **mouse-hover tooltips** and click-to-select/open.
 - **Read-only by design**: DiskX never deletes or modifies files.
 
 ---
@@ -151,7 +152,7 @@ DiskX ships as a single native executable per platform, so `pip install`, `uv to
 | **NTFS MFT** (`ntfs-mft`) | **Windows only** | Default (`--engine auto` or `--engine ntfs`) on an NTFS volume when the volume can be opened | **Administrator required** | Direct `$MFT` parse; exact logical + allocated sizes, hard links, compression, sparse, ADS |
 | **Portable** (`portable`) | Windows, macOS, Linux | Default on macOS/Linux; on Windows when MFT is unavailable/denied, on non-NTFS volumes, or with `--engine portable` | Not required | Parallel recursive scan. Windows: allocated sizes are cluster-rounded estimates, hard links not distinguished. Unix: allocated sizes come from filesystem block counts (`st_blocks`), hard links are detected by device+inode, symlinks are never followed |
 
-Run DiskX from an **elevated terminal** (PowerShell/Terminal "Run as administrator") on Windows to unlock the MFT engine. Without elevation `diskx` prints a clear warning and uses the portable scanner automatically. Use `--engine ntfs` to require the MFT engine and fail instead of falling back. `diskx info` shows whether the MFT engine is available for the current volume. On macOS and Linux the MFT engine is not available and the portable engine is used automatically (this is reported clearly in the output).
+Run DiskX from an **elevated terminal** (PowerShell/Terminal "Run as administrator"), use `sudo diskx ...` (Windows 11), or pass **`--elevate`** (opens a UAC-elevated window for interactive commands) on Windows to unlock the MFT engine. Without elevation `diskx` prints a clear warning and uses the portable scanner automatically. Use `--engine ntfs` to require the MFT engine and fail instead of falling back. `diskx info` shows whether the MFT engine is available for the current volume. On macOS and Linux the MFT engine is not available and the portable engine is used automatically (this is reported clearly in the output).
 
 ```powershell
 # Windows
@@ -452,7 +453,7 @@ The script lists the selected candidate paths and uses the OS recycle/trash mech
 | `?` | Help overlay |
 | `q` / `Ctrl+C` | Quit |
 
-The treemap uses proportional slice-and-dice blocks coloured by directory/extension; select with arrows and press `Enter` to open a directory.
+The treemap uses proportional slice-and-dice blocks coloured by directory/extension; hover any tile for a floating detail tooltip, click to select (click an already-selected folder to open), or select with arrows and press `Enter` to open a directory.
 
 ---
 
@@ -550,7 +551,8 @@ src/
 ├── snapshot.rs      Automatic `.dxsnap` snapshots, diff engine, recent-activity fallback
 ├── git_info.rs      Git repository storage breakdown (tracked/ignored/untracked/.git)
 ├── cache.rs         Validated binary volume-snapshot cache
-├── tui.rs           Ratatui explorer, treemap, largest/extensions views
+├── treemap.rs       Inline WizTree-style proportional CLI treemap + detail legend
+├── tui.rs           Ratatui explorer, treemap (mouse hover tooltips), largest/extensions views
 └── scan/
     ├── mod.rs       Engine selection, path normalisation, fallback
     ├── portable.rs  Parallel recursive scanner (Windows FindFirstFile metadata; Unix lstat/statvfs)

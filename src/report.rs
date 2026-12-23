@@ -52,6 +52,9 @@ struct TmItem {
     path: String,
     size: u64,
     allocated: u64,
+    files: u32,
+    dirs: u32,
+    modified: String,
     is_dir: bool,
     color: &'static str,
 }
@@ -81,14 +84,15 @@ fn render_treemap_tiles(
         let it = &items[0];
         let p = pct(it.size, total_logical.max(1));
         let kind = if it.is_dir { "folder" } else { "file" };
-        let title = format!(
-            "{} ({}) — {} logical · {} allocated · {:.1}%",
-            it.path,
-            kind,
-            human_size(it.size),
-            human_size(it.allocated),
-            p
-        );
+        let items_str = if it.is_dir {
+            format!(
+                "{} files · {} dirs",
+                human_count(it.files as u64),
+                human_count(it.dirs as u64)
+            )
+        } else {
+            "1 file".to_string()
+        };
         let label = if w > 10.0 && h > 12.0 {
             format!(
                 "<span class=\"tm-name\">{}</span><span class=\"tm-size\">{}</span>",
@@ -99,14 +103,23 @@ fn render_treemap_tiles(
             String::new()
         };
         out.push_str(&format!(
-            "<button type=\"button\" class=\"tm-tile\" style=\"left:{:.2}%;top:{:.2}%;width:{:.2}%;height:{:.2}%;background:{}\" data-filter=\"{}\" title=\"{}\">{}</button>",
+            "<button type=\"button\" class=\"tm-tile\" style=\"left:{:.2}%;top:{:.2}%;width:{:.2}%;height:{:.2}%;background:{}\" data-filter=\"{}\" data-name=\"{}\" data-path=\"{}\" data-kind=\"{}\" data-color=\"{}\" data-logical=\"{}\" data-alloc=\"{}\" data-pct=\"{:.1}%\" data-items=\"{}\" data-mod=\"{}\" aria-label=\"{}\">{}</button>",
             x,
             y,
             w,
             h,
             it.color,
             esc(&it.name),
-            esc(&title),
+            esc(&it.name),
+            esc(&it.path),
+            kind,
+            it.color,
+            esc(&human_size(it.size)),
+            esc(&human_size(it.allocated)),
+            p,
+            esc(&items_str),
+            esc(&it.modified),
+            esc(&format!("{} ({}) — {} ({:.1}%)", it.path, kind, human_size(it.size), p)),
             label
         ));
         return;
@@ -181,13 +194,23 @@ pub fn generate_html(res: &ScanResult, filter: &FileFilter, top: usize) -> Strin
         })
         .take(36)
         .enumerate()
-        .map(|(i, (idx, is_dir, size, allocated))| TmItem {
-            name: res.name(idx).to_string(),
-            path: res.rel_path(idx),
-            size,
-            allocated,
-            is_dir,
-            color: TM_COLORS[i % TM_COLORS.len()],
+        .map(|(i, (idx, is_dir, size, allocated))| {
+            let e = &res.entries[idx as usize];
+            TmItem {
+                name: res.name(idx).to_string(),
+                path: res.rel_path(idx),
+                size,
+                allocated,
+                files: if is_dir { e.sub_files } else { 1 },
+                dirs: if is_dir {
+                    e.sub_dirs.saturating_sub(1)
+                } else {
+                    0
+                },
+                modified: format_filetime(e.modified),
+                is_dir,
+                color: TM_COLORS[i % TM_COLORS.len()],
+            }
         })
         .collect();
     let mut tm_html = String::new();
@@ -248,6 +271,17 @@ section .sub{color:#8b949e;font-size:12.5px;margin:-4px 0 10px}\
 .tm-tile:hover,.tm-tile:focus-visible{filter:brightness(1.18);z-index:2;outline:2px solid #fff}\
 .tm-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.55)}\
 .tm-size{font-size:11px;opacity:.9;text-shadow:0 1px 2px rgba(0,0,0,.55)}\
+#tm-tip{position:fixed;z-index:999;pointer-events:none;min-width:240px;max-width:340px;padding:11px 13px;border-radius:10px;background:rgba(13,17,23,.96);border:1px solid #30363d;box-shadow:0 12px 32px rgba(0,0,0,.55);color:#e6edf3;font-size:12.5px;line-height:1.45;opacity:0;transform:translateY(4px);transition:opacity .08s ease,transform .08s ease;backdrop-filter:blur(6px)}\
+#tm-tip.show{opacity:1;transform:translateY(0)}\
+#tm-tip .tt-head{display:flex;align-items:center;gap:7px;margin-bottom:3px}\
+#tm-tip .tt-dot{width:10px;height:10px;border-radius:3px;flex:none}\
+#tm-tip .tt-name{font-weight:650;color:#fff;word-break:break-word;flex:1}\
+#tm-tip .tt-kind{font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;padding:1px 6px;border-radius:999px;background:#21262d;color:#8b949e}\
+#tm-tip .tt-path{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;color:#79c0ff;word-break:break-all;margin-bottom:8px}\
+#tm-tip .tt-grid{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-variant-numeric:tabular-nums}\
+#tm-tip .tt-k{color:#8b949e}\
+#tm-tip .tt-v{text-align:right;color:#e6edf3;font-weight:500}\
+#tm-tip .tt-hint{margin-top:8px;padding-top:6px;border-top:1px solid #21262d;font-size:11px;color:#8b949e}\
 .searchbar{display:flex;gap:8px;margin-bottom:14px}\
 input#q{flex:1;padding:9px 12px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:13.5px}\
 button#clearq{padding:0 14px;border-radius:8px;border:1px solid #30363d;background:#21262d;color:#c9d1d9;cursor:pointer}\
@@ -632,13 +666,46 @@ footer{color:#6e7681;text-align:center;font-size:12px;margin-top:24px}\
         env!("CARGO_PKG_VERSION")
     ));
     h.push_str(
-        "<script>\n\
+        "<div id=\"tm-tip\" role=\"tooltip\" aria-hidden=\"true\"></div>\n\
+<script>\n\
 (function(){\
-var q=document.getElementById('q'),clr=document.getElementById('clearq');\
+var q=document.getElementById('q'),clr=document.getElementById('clearq'),tip=document.getElementById('tm-tip');\
 function applyFilter(){var v=(q?q.value:'').toLowerCase();document.querySelectorAll('table.filterable tbody tr').forEach(function(tr){tr.style.display=tr.textContent.toLowerCase().indexOf(v)>=0?'':'none';});}\
 if(q)q.addEventListener('input',applyFilter);\
 if(clr)clr.addEventListener('click',function(){if(q){q.value='';applyFilter();q.focus();}});\
-document.querySelectorAll('.tm-tile').forEach(function(btn){btn.addEventListener('click',function(){if(q){q.value=btn.getAttribute('data-filter')||'';applyFilter();q.scrollIntoView({behavior:'smooth',block:'center'});}});});\
+function escT(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');}\
+function showTip(btn,cx,cy){\
+if(!tip)return;\
+var g=function(k){return btn.getAttribute('data-'+k)||'';};\
+tip.innerHTML='<div class=\"tt-head\"><span class=\"tt-dot\" style=\"background:'+escT(g('color'))+'\"></span><span class=\"tt-name\">'+escT(g('name'))+'</span><span class=\"tt-kind\">'+escT(g('kind'))+'</span></div>'+\
+'<div class=\"tt-path\">'+escT(g('path'))+'</div>'+\
+'<div class=\"tt-grid\">'+\
+'<span class=\"tt-k\">Logical</span><span class=\"tt-v\">'+escT(g('logical'))+'</span>'+\
+'<span class=\"tt-k\">Allocated</span><span class=\"tt-v\">'+escT(g('alloc'))+'</span>'+\
+'<span class=\"tt-k\">Share</span><span class=\"tt-v\">'+escT(g('pct'))+'</span>'+\
+'<span class=\"tt-k\">Items</span><span class=\"tt-v\">'+escT(g('items'))+'</span>'+\
+'<span class=\"tt-k\">Modified</span><span class=\"tt-v\">'+escT(g('mod'))+'</span>'+\
+'</div><div class=\"tt-hint\">Click tile to filter tables below</div>';\
+tip.classList.add('show');tip.setAttribute('aria-hidden','false');\
+posTip(cx,cy);\
+}\
+function posTip(cx,cy){\
+if(!tip)return;\
+var pad=14,r=tip.getBoundingClientRect();\
+var x=cx+pad,y=cy+pad;\
+if(x+r.width+8>window.innerWidth)x=Math.max(8,cx-r.width-pad);\
+if(y+r.height+8>window.innerHeight)y=Math.max(8,cy-r.height-pad);\
+tip.style.left=x+'px';tip.style.top=y+'px';\
+}\
+function hideTip(){if(tip){tip.classList.remove('show');tip.setAttribute('aria-hidden','true');}}\
+document.querySelectorAll('.tm-tile').forEach(function(btn){\
+btn.addEventListener('click',function(){if(q){q.value=btn.getAttribute('data-filter')||'';applyFilter();q.scrollIntoView({behavior:'smooth',block:'center'});}});\
+btn.addEventListener('pointerenter',function(e){showTip(btn,e.clientX,e.clientY);});\
+btn.addEventListener('pointermove',function(e){posTip(e.clientX,e.clientY);});\
+btn.addEventListener('pointerleave',hideTip);\
+btn.addEventListener('focus',function(){var b=btn.getBoundingClientRect();showTip(btn,b.left+b.width/2,b.top+b.height/2);});\
+btn.addEventListener('blur',hideTip);\
+});\
 })();\n\
 </script>\n</main>\n</body>\n</html>\n",
     );

@@ -23,6 +23,7 @@ pub mod report;
 pub mod scan;
 pub mod sha256;
 pub mod snapshot;
+pub mod treemap;
 pub mod tui;
 pub mod util;
 pub mod xattr;

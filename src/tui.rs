@@ -5,7 +5,10 @@ use crate::format::*;
 use crate::model::*;
 use crate::scan::{self, ScanOptions};
 use crate::util::{extension_label, extension_of};
-use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
+    MouseButton, MouseEvent, MouseEventKind,
+};
 use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -85,6 +88,9 @@ pub struct App {
     largest_cache: Option<Vec<FileRow>>,
     ext_cache: Option<Vec<ExtRow>>,
     tree_items: Vec<u32>,
+    tree_rects: Vec<(u32, Rect)>,
+    hover_pos: Option<(u16, u16)>,
+    hover_idx: Option<u32>,
     should_quit: bool,
 }
 
@@ -112,6 +118,9 @@ impl App {
             largest_cache: None,
             ext_cache: None,
             tree_items: Vec::new(),
+            tree_rects: Vec::new(),
+            hover_pos: None,
+            hover_idx: None,
             should_quit: false,
         };
         app.refresh_listing();
@@ -797,8 +806,8 @@ impl App {
     fn draw_treemap(&mut self, f: &mut Frame, area: Rect) {
         let cwd_path = self.res.abs_path(self.cwd).to_string_lossy().to_string();
         let title = format!(
-            " Treemap  ·  {}  ·  {} blocks  ·  ↑↓ select, Enter open ",
-            truncate(&cwd_path, area.width.saturating_sub(48) as usize),
+            " Treemap  ·  {}  ·  {} blocks  ·  hover: tooltip · click/Enter: open ",
+            truncate(&cwd_path, area.width.saturating_sub(62) as usize),
             self.tree_items.len()
         );
         let block = Block::default()
@@ -842,6 +851,13 @@ impl App {
         let mut rects: Vec<(u32, Rect)> = Vec::new();
         let horizontal = inner.width >= inner.height;
         Self::treemap_layout(&items, inner, horizontal, &mut rects);
+        self.tree_rects = rects.clone();
+        self.hover_idx = self.hover_pos.and_then(|(mx, my)| {
+            rects
+                .iter()
+                .find(|(_, r)| mx >= r.x && mx < r.x + r.width && my >= r.y && my < r.y + r.height)
+                .map(|(idx, _)| *idx)
+        });
         for (idx, rect) in &rects {
             if rect.width == 0 || rect.height == 0 {
                 continue;
@@ -855,14 +871,23 @@ impl App {
                 hash_color(&extension_label(name))
             };
             let is_sel = self.tree_items.get(self.selected) == Some(idx);
-            let fill = Block::default().style(Style::default().bg(Color::Rgb(cr, cg, cb)));
+            let is_hover = self.hover_idx == Some(*idx);
+            let bg = if is_hover {
+                Color::Rgb(
+                    cr.saturating_add(28),
+                    cg.saturating_add(28),
+                    cb.saturating_add(28),
+                )
+            } else {
+                Color::Rgb(cr, cg, cb)
+            };
+            let fill = Block::default().style(Style::default().bg(bg));
             f.render_widget(fill, *rect);
-            if is_sel {
-                let border = Block::default().borders(Borders::ALL).border_style(
-                    Style::default()
-                        .fg(Color::White)
-                        .add_modifier(Modifier::BOLD),
-                );
+            if is_sel || is_hover {
+                let bcolor = if is_sel { Color::White } else { Color::Cyan };
+                let border = Block::default()
+                    .borders(Borders::ALL)
+                    .border_style(Style::default().fg(bcolor).add_modifier(Modifier::BOLD));
                 f.render_widget(border, *rect);
             }
             if rect.width >= 4 && rect.height >= 1 {
@@ -923,6 +948,100 @@ impl App {
                 );
             }
         }
+        // Floating interactive tooltip card when hovering a tile.
+        if let (Some(idx), Some((mx, my))) = (self.hover_idx, self.hover_pos) {
+            self.draw_treemap_tooltip(f, inner, idx, mx, my);
+        }
+    }
+
+    fn draw_treemap_tooltip(&self, f: &mut Frame, bounds: Rect, idx: u32, mx: u16, my: u16) {
+        if bounds.width < 28 || bounds.height < 6 {
+            return;
+        }
+        let e = &self.res.entries[idx as usize];
+        let name = self.res.name(idx);
+        let is_dir = e.is_dir();
+        let logical = if is_dir { e.sub_logical } else { e.logical };
+        let allocated = if is_dir { e.sub_allocated } else { e.allocated };
+        let parent_total = self.res.entries[self.cwd as usize].sub_logical.max(1);
+        let share = pct(logical, parent_total);
+        let kind = if is_dir { "folder" } else { "file" };
+        let items_s = if is_dir {
+            format!(
+                "{} files · {} dirs",
+                human_count(e.sub_files as u64),
+                human_count(e.sub_dirs.saturating_sub(1) as u64)
+            )
+        } else {
+            extension_label(name)
+        };
+        let mod_s = format_filetime(e.modified);
+        let tw = 44u16.min(bounds.width.saturating_sub(2));
+        let th = 7u16;
+        let max_x = (bounds.x + bounds.width).saturating_sub(tw);
+        let max_y = (bounds.y + bounds.height).saturating_sub(th);
+        let tx = if mx + 2 + tw <= bounds.x + bounds.width {
+            mx + 2
+        } else {
+            mx.saturating_sub(tw + 1).max(bounds.x)
+        }
+        .min(max_x);
+        let ty = if my + 1 + th <= bounds.y + bounds.height {
+            my + 1
+        } else {
+            my.saturating_sub(th).max(bounds.y)
+        }
+        .min(max_y);
+        let tip = Rect {
+            x: tx,
+            y: ty,
+            width: tw,
+            height: th,
+        };
+        let inner_w = tw.saturating_sub(4) as usize;
+        let lines = vec![
+            Line::from(vec![
+                Span::styled(
+                    truncate(name, inner_w.saturating_sub(8)),
+                    Style::default()
+                        .fg(Color::White)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(format!(" [{kind}]"), Style::default().fg(Color::Cyan)),
+            ]),
+            Line::from(vec![
+                Span::styled("Logical  ", Style::default().fg(Color::Gray)),
+                Span::styled(
+                    format!("{}  ({share:.1}%)", human_size(logical)),
+                    Style::default().fg(Color::Green),
+                ),
+            ]),
+            Line::from(vec![
+                Span::styled("Alloc    ", Style::default().fg(Color::Gray)),
+                Span::styled(human_size(allocated), Style::default().fg(Color::White)),
+            ]),
+            Line::from(vec![
+                Span::styled(
+                    if is_dir { "Items    " } else { "Type     " },
+                    Style::default().fg(Color::Gray),
+                ),
+                Span::styled(
+                    truncate(&items_s, inner_w.saturating_sub(9)),
+                    Style::default().fg(Color::White),
+                ),
+            ]),
+            Line::from(vec![
+                Span::styled("Modified ", Style::default().fg(Color::Gray)),
+                Span::styled(mod_s, Style::default().fg(Color::DarkGray)),
+            ]),
+        ];
+        let block = Block::default()
+            .borders(Borders::ALL)
+            .title(" Details (click: open · m: meta) ")
+            .border_style(Style::default().fg(Color::Cyan))
+            .style(Style::default().bg(Color::Rgb(16, 22, 32)));
+        f.render_widget(Clear, tip);
+        f.render_widget(Paragraph::new(lines).block(block), tip);
     }
 
     fn draw_largest(&mut self, f: &mut Frame, area: Rect) {
@@ -1341,16 +1460,72 @@ fn reveal_in_file_manager(abs: &std::path::Path, is_dir: bool) -> io::Result<()>
     }
 }
 
+impl App {
+    fn handle_mouse(&mut self, mouse: MouseEvent) {
+        if self.view != View::Treemap || self.show_meta {
+            return;
+        }
+        match mouse.kind {
+            MouseEventKind::Moved | MouseEventKind::Drag(_) => {
+                self.hover_pos = Some((mouse.column, mouse.row));
+                self.hover_idx = self
+                    .tree_rects
+                    .iter()
+                    .find(|(_, r)| {
+                        mouse.column >= r.x
+                            && mouse.column < r.x + r.width
+                            && mouse.row >= r.y
+                            && mouse.row < r.y + r.height
+                    })
+                    .map(|(idx, _)| *idx);
+            }
+            MouseEventKind::Down(MouseButton::Left) => {
+                let hit = self
+                    .tree_rects
+                    .iter()
+                    .find(|(_, r)| {
+                        mouse.column >= r.x
+                            && mouse.column < r.x + r.width
+                            && mouse.row >= r.y
+                            && mouse.row < r.y + r.height
+                    })
+                    .map(|(idx, _)| *idx);
+                if let Some(hit_idx) = hit
+                    && let Some(pos) = self.tree_items.iter().position(|&i| i == hit_idx)
+                {
+                    let already_selected = self.selected == pos;
+                    self.selected = pos;
+                    self.hover_idx = Some(hit_idx);
+                    if already_selected && self.res.entries[hit_idx as usize].is_dir() {
+                        self.cwd = hit_idx;
+                        self.selected = 0;
+                        self.scroll = 0;
+                        self.hover_pos = None;
+                        self.hover_idx = None;
+                        self.refresh_listing();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 fn event_loop(terminal: &mut Terminal<CrosstermBackend<Stdout>>, app: &mut App) -> io::Result<()> {
     loop {
         terminal.draw(|f| app.draw(f))?;
-        if event::poll(Duration::from_millis(200))?
-            && let Event::Key(key) = event::read()?
-            && (key.kind == KeyEventKind::Press || key.kind == KeyEventKind::Repeat)
-        {
-            app.handle_key(key.code, key.modifiers);
-            if app.should_quit {
-                break;
+        if event::poll(Duration::from_millis(200))? {
+            match event::read()? {
+                Event::Key(key)
+                    if key.kind == KeyEventKind::Press || key.kind == KeyEventKind::Repeat =>
+                {
+                    app.handle_key(key.code, key.modifiers);
+                    if app.should_quit {
+                        break;
+                    }
+                }
+                Event::Mouse(mouse) => app.handle_mouse(mouse),
+                _ => {}
             }
         }
     }
@@ -1365,7 +1540,7 @@ pub fn run(
 ) -> io::Result<()> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
-    if let Err(e) = execute!(stdout, EnterAlternateScreen) {
+    if let Err(e) = execute!(stdout, EnterAlternateScreen, EnableMouseCapture) {
         let _ = disable_raw_mode();
         return Err(e);
     }
@@ -1375,7 +1550,11 @@ pub fn run(
     let mut app = App::new(res, target, is_volume, scan_opts);
     let result = event_loop(&mut terminal, &mut app);
     let _ = disable_raw_mode();
-    let _ = execute!(terminal.backend_mut(), LeaveAlternateScreen);
+    let _ = execute!(
+        terminal.backend_mut(),
+        DisableMouseCapture,
+        LeaveAlternateScreen
+    );
     let _ = terminal.show_cursor();
     result
 }

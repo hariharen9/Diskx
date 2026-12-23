@@ -12,6 +12,19 @@ use std::path::{Path, PathBuf};
 fn main() {
     util::install_cancel_handler();
     let raw: Vec<String> = std::env::args().collect();
+    if raw.iter().skip(1).any(|a| a == "--elevate") {
+        let filtered: Vec<String> = raw
+            .iter()
+            .skip(1)
+            .filter(|a| a.as_str() != "--elevate")
+            .cloned()
+            .collect();
+        if let Err(e) = handle_elevate(&filtered) {
+            eprintln!("\n  error: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let processed = diskx::cli::preprocess_args(raw);
     let cli = match Cli::try_parse_from(&processed) {
         Ok(c) => c,
@@ -25,6 +38,95 @@ fn main() {
         eprintln!("\n  error: {}", e);
         std::process::exit(if e == "cancelled" { 130 } else { 1 });
     }
+}
+
+fn handle_elevate(args: &[String]) -> Result<(), String> {
+    if args
+        .iter()
+        .any(|a| a == "--json" || a == "--yaml" || a == "mcp")
+    {
+        return Err(
+            "--elevate opens a new elevated console window, so structured output/MCP cannot be piped back. Run from an elevated terminal or use `sudo diskx ...` instead."
+                .to_string(),
+        );
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = args;
+        Err("--elevate is Windows-only; on macOS/Linux run with `sudo diskx ...`.".to_string())
+    }
+    #[cfg(windows)]
+    {
+        relaunch_elevated_windows(args)
+    }
+}
+
+#[cfg(windows)]
+fn relaunch_elevated_windows(args: &[String]) -> Result<(), String> {
+    use diskx::scan::ntfs::volume::to_wide;
+
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut core::ffi::c_void,
+            lp_operation: *const u16,
+            lp_file: *const u16,
+            lp_parameters: *const u16,
+            lp_directory: *const u16,
+            n_show_cmd: i32,
+        ) -> isize;
+    }
+
+    const SW_SHOWNORMAL: i32 = 1;
+    let exe = std::env::current_exe().map_err(|e| format!("cannot locate diskx binary: {e}"))?;
+    let is_tui = args
+        .iter()
+        .any(|a| a == "explore" || a == "tui" || a == "--tui" || a == "--explore");
+
+    // Quote arguments safely for cmd.exe invocation.
+    let quote_arg = |s: &str| -> String {
+        if s.is_empty() || s.contains([' ', '\t', '"', '&', '|', '^', '<', '>']) {
+            format!("\"{}\"", s.replace('"', "\"\""))
+        } else {
+            s.to_string()
+        }
+    };
+    let mut cmd_line = format!("\"{}\"", exe.to_string_lossy());
+    for a in args {
+        cmd_line.push(' ');
+        cmd_line.push_str(&quote_arg(a));
+    }
+    // Use /C for TUI (closes cleanly on quit) and /K for reports (keeps output visible).
+    let switch = if is_tui { "/C" } else { "/K" };
+    let params = format!("{switch} \"{cmd_line}\"");
+    let verb = to_wide("runas");
+    let file = to_wide("cmd.exe");
+    let parameters = to_wide(&params);
+    let cwd = std::env::current_dir()
+        .ok()
+        .map(|p| to_wide(&p.to_string_lossy()));
+    let cwd_ptr = cwd.as_ref().map_or(std::ptr::null(), |v| v.as_ptr());
+
+    // ShellExecuteW returns > 32 on success.
+    let rc = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            file.as_ptr(),
+            parameters.as_ptr(),
+            cwd_ptr,
+            SW_SHOWNORMAL,
+        )
+    };
+    if rc <= 32 {
+        return Err(if rc == 5 {
+            "elevation cancelled or access denied by UAC".to_string()
+        } else {
+            format!("failed to launch elevated process (ShellExecuteW code {rc})")
+        });
+    }
+    println!("  Launched elevated DiskX window (NTFS $MFT enabled).");
+    Ok(())
 }
 
 fn run(cli: Cli) -> Result<(), String> {
@@ -166,7 +268,7 @@ fn cmd_scan(c: ScanCmd) -> Result<(), String> {
         let v = output::summary_json(&res, c.scan.top, &filter, sort);
         emit_structured(&v, &c.out)?;
     } else if !csv_stdout {
-        output::print_summary(&res, &pal, c.scan.top, &filter, sort);
+        output::print_summary(&res, &pal, c.scan.top, &filter, sort, !c.no_treemap);
     }
     Ok(())
 }
@@ -413,17 +515,46 @@ fn open_path(path: &Path) {
     }
 }
 
+fn default_report_path(target: &str) -> PathBuf {
+    let mut slug = String::with_capacity(target.len());
+    let mut prev_dash = false;
+    for ch in target.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '.' {
+            slug.push(ch);
+            prev_dash = false;
+        } else if !prev_dash && !slug.is_empty() {
+            slug.push('-');
+            prev_dash = true;
+        }
+    }
+    let slug = slug.trim_matches(['-', '.']);
+    let slug = if slug.len() > 80 {
+        slug[..80].trim_end_matches(['-', '.'])
+    } else {
+        slug
+    };
+    let name = if slug.is_empty() {
+        "diskx-root-report.html".to_string()
+    } else {
+        format!("diskx-{slug}-report.html")
+    };
+    PathBuf::from(name)
+}
+
 fn cmd_report(c: ReportCmd) -> Result<(), String> {
     let res = do_scan(&c.scan)?;
     let filter = c.scan.file_filter();
     let html = report::generate_html(&res, &filter, c.scan.top.max(10));
-    std::fs::write(&c.output, &html)
-        .map_err(|e| format!("failed to write '{}': {}", c.output.display(), e))?;
+    let output_path = c
+        .output
+        .unwrap_or_else(|| default_report_path(&res.meta.target));
+    std::fs::write(&output_path, &html)
+        .map_err(|e| format!("failed to write '{}': {}", output_path.display(), e))?;
     if c.out.json || c.out.yaml {
         let v = json!({
             "schema": output::SCHEMA,
             "command": "report",
-            "output": c.output.to_string_lossy(),
+            "output": output_path.to_string_lossy(),
             "bytes": html.len(),
             "meta": output::meta_json(&res),
         });
@@ -431,11 +562,11 @@ fn cmd_report(c: ReportCmd) -> Result<(), String> {
     } else {
         println!(
             "  Report written: {} ({})",
-            c.output.display(),
+            output_path.display(),
             human_size(html.len() as u64)
         );
         if c.open {
-            open_path(&c.output);
+            open_path(&output_path);
         }
     }
     Ok(())

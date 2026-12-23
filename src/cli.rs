@@ -72,6 +72,7 @@ COMMON FLAGS (ALL SCAN-BASED COMMANDS):
   --sort <logical|allocated|name|modified>   Sort order (default logical)
   --depth <N>               Directory depth limit (folders, tree)
   --cache / --refresh       Opt-in NTFS USN-validated metadata cache (incremental sync on Windows)
+  --elevate                 [Windows] Relaunch in a UAC-elevated window to unlock NTFS $MFT
   --no-progress             Suppress stderr progress output
 
 OUTPUT FORMATS (SCHEMA: diskx/v1):
@@ -307,6 +308,9 @@ pub struct ScanCmd {
     pub scan: ScanArgs,
     #[command(flatten)]
     pub out: OutputArgs,
+    /// Hide the inline proportional treemap from the summary report
+    #[arg(long)]
+    pub no_treemap: bool,
 }
 
 #[derive(Args, Debug)]
@@ -598,14 +602,9 @@ pub struct ReportCmd {
     pub scan: ScanArgs,
     #[command(flatten)]
     pub out: OutputArgs,
-    /// Output HTML file
-    #[arg(
-        long,
-        short = 'o',
-        value_name = "FILE",
-        default_value = "diskx-report.html"
-    )]
-    pub output: PathBuf,
+    /// Output HTML file (defaults to `diskx-<dir-path>-report.html`)
+    #[arg(long, short = 'o', value_name = "FILE")]
+    pub output: Option<PathBuf>,
     /// Open the generated report in the default browser
     #[arg(long)]
     pub open: bool,

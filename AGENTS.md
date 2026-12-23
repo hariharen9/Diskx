@@ -114,7 +114,7 @@ diskx cleanup <path> --json --compact
 diskx cleanup <path> --export-script cleanup.ps1  # write reviewable Recycle Bin / trash script
 
 # Reports & metadata
-diskx report <path> -o report.html             # self-contained HTML report with interactive treemap
+diskx report <path> -o report.html             # self-contained HTML report (default: diskx-<dir>-report.html)
 diskx info [path] --json                       # volume geometry & NTFS MFT availability
 diskx prompt [--format json] [--copy]          # print or copy this AI agent guide
 ```

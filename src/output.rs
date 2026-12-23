@@ -208,6 +208,7 @@ pub fn print_summary(
     top: usize,
     filter: &FileFilter,
     sort: SortKey,
+    show_treemap: bool,
 ) {
     let m = &res.meta;
     let w = term_width();
@@ -351,6 +352,10 @@ pub fn print_summary(
         );
     }
     println!("  {}", pal.gray(&"─".repeat(w.saturating_sub(4))));
+
+    if show_treemap {
+        crate::treemap::print_treemap(res, pal, w);
+    }
 
     // Largest directories (depth 1)
     let dirs = largest_dirs(res, top, sort, Some(1));
