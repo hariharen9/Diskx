@@ -56,7 +56,7 @@ Helpful setup commands for humans:
 | Tool | Purpose | Annotations |
 |---|---|---|
 | `drives` | Mounted drives/volumes with capacity, free space, filesystem, and NTFS MFT status | `readOnlyHint: true` |
-| `apps` | AI/ML models, dev caches, virtual disks, browser caches, risk tags & safe native commands | `readOnlyHint: true` |
+| `apps` | AI/ML models, dev caches (incl. Homebrew/Xcode/CocoaPods/SwiftPM/JetBrains), Docker/UTM/Parallels/VMware/VirtualBox disks, Trash, browser caches, risk tags & safe native commands | `readOnlyHint: true` |
 | `brief` | One-shot executive digest: health, growth rate, classified drivers, git, deduplicated reclaim | `readOnlyHint: true` |
 | `folder` | Deep folder forensics: kind, risk, evidence signals, dormancy, mix, nested repos/caches | `readOnlyHint: true` |
 | `origins` | Download-origin domains & URLs (Windows `:Zone.Identifier`, macOS WhereFroms, Linux xdg xattrs) | `readOnlyHint: true` |
@@ -71,7 +71,7 @@ Helpful setup commands for humans:
 | `empty` | Empty files and empty/leaf-empty directories | `readOnlyHint: true` |
 | `insights` | Large/old/cold files, temp/cache dirs, size & age distributions | `readOnlyHint: true` |
 | `cleanup` | Categorized read-only cleanup candidates with reasons and sizes | `readOnlyHint: true` |
-| `file` | Deep single-file forensics (ADS/xattrs, MFT, cloud/sparse, magic bytes, BLAKE3) | `readOnlyHint: true` |
+| `file` | Deep single-file forensics (ADS/xattrs, macOS BSD flags/quarantine/WhereFroms/Finder tags, optional `codesign`/Gatekeeper, MFT, cloud/sparse, magic bytes, BLAKE3) | `readOnlyHint: true` |
 | `git` | Auto-detected Git repos: tracked, gitignored, untracked, and `.git` sizes | `readOnlyHint: true` |
 | `diff` | Automatic storage diff (recent-activity fallback + rolling baseline) | `readOnlyHint: true` |
 | `snapshot` | Save, list, or delete `.dxsnap` snapshots in DiskX's cache directory | `destructiveHint: false` |
@@ -84,7 +84,7 @@ Helpful setup commands for humans:
 ```powershell
 # Summary & discovery
 diskx drives --json --compact                  # all mounted drives & MFT status
-diskx apps [path] --json --compact             # AI models, dev caches, VMs & native commands
+diskx apps [path] --json --compact             # AI models, macOS dev caches (Xcode/Homebrew/etc.), VMs, Trash & commands
 diskx brief [path] --json --compact [--with-duplicates]  # one-shot executive digest
 diskx folder <dir> --json --compact            # deep folder forensics (or `diskx inspect <dir>`)
 diskx scan <path> --json --compact --top 10 --no-progress --color never
@@ -96,7 +96,7 @@ diskx search "*.zip" <path> --json --compact --top 20
 
 # Forensics (single file, change tracking, Git repos)
 diskx <file> --json --compact                  # auto-detects files & symlinks
-diskx file <file> --json [--hash | --no-hash | --no-mft]
+diskx file <file> --json [--hash | --no-hash | --no-mft] [--codesign]   # macOS: BSD flags, quarantine, Finder tags, optional signature/notarization
 diskx diff [path] --json --compact             # recent-activity fallback on first run, exact diff after
 diskx diff [path] --since 30d --no-save        # read-only first-run check
 diskx snapshot save [path] --name before
@@ -148,7 +148,8 @@ diskx prompt [--format json] [--copy]          # print or copy this AI agent gui
    - *"Why is my dev folder huge?"* → `git` (separates `tracked` code from `ignored` build bloat
      and `.git` history).
    - *"What is this file?"* → `file` (exact on-disk size, hard links, ADS/xattrs, cloud placeholder
-     warning, MFT extents, magic bytes, extension mismatch, BLAKE3, local SHA-256 + VirusTotal link).
+     warning, MFT extents, magic bytes, extension mismatch, BLAKE3, local SHA-256 + VirusTotal link;
+     on macOS also BSD flags, quarantine, WhereFroms, Finder tags/comment, and optional `--codesign`).
    - *"Find reclaimable space"* → `cleanup`, `duplicates` (`min_size: "1MB"`), `insights`, `empty`.
 3. **Report clearly:** Quote concrete paths, logical vs. allocated bytes (noting hard links and
    cloud placeholders), explain **why** items are large, and offer safe next steps.
@@ -164,7 +165,9 @@ diskx prompt [--format json] [--copy]          # print or copy this AI agent gui
 - `file`: `path`, `type`, `symlink`, `sizes` (incl. `cluster_waste_bytes`, `streams_extra_bytes`),
   `links`, `timestamps`, `content` (`detected_type`, `category`, `is_text`, `encoding`,
   `line_endings`, `extension_mismatch`, `blake3`, `sha256`, `virustotal_url`, `entropy`, `entropy_label`, `binary`, `ai_model`, `archive`, `sqlite`), `streams` (Windows ADS), `xattrs` (Unix),
-  `windows`, `unix`, `mft` (when elevated on NTFS), `storage_flags`, `notes`, `warnings`.
+  `windows`, `unix`, `macos` (BSD flags, compressed/dataless, WhereFroms, quarantine, Finder
+  tags/comment/FinderInfo, optional codesign/Gatekeeper), `mft` (when elevated on NTFS),
+  `storage_flags`, `notes`, `warnings`.
 - `diff`: either real diff (`before`, `after`, `elapsed_seconds`, `totals`, `culprits`,
   `directories`, `files`) or first-run fallback (`mode: "recent_activity_fallback"`, `since_days`,
   `totals`, `directories`, `files`, `baseline_saved`).

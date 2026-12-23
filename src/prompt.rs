@@ -31,7 +31,8 @@ Humans can run `diskx mcp --guide` for setup help or `diskx mcp --print-config` 
    deduplicated reclaimable total with `double_count_avoided_bytes`, next actions), or
    `diskx scan <path> --json --compact --top 10`
 2. Investigate based on the question:
-   - AI models / dev caches / VMs? -> `diskx apps [path] --json --compact` (alias: `caches`)
+   - AI models / dev caches / VMs? -> `diskx apps [path] --json --compact` (alias: `caches`;
+     includes Homebrew, Xcode, CocoaPods, SwiftPM, JetBrains, Docker, UTM/Parallels/VMware, Trash)
    - Where did Downloads come from? -> `diskx origins [path] --json --compact` (Windows ADS, macOS WhereFroms, Linux xdg xattrs)
    - What just wrote to disk? -> `diskx recent 24h [path] --json --compact`
    - Structural traps? -> `diskx health [path] --json --compact` (tiny files, hard links, case, MAX_PATH)
@@ -42,7 +43,8 @@ Humans can run `diskx mcp --guide` for setup help or `diskx mcp --print-config` 
    - Specific file?     -> `diskx file <file> --json --compact` (exact on-disk size, hard links,
      ADS/xattrs, cloud placeholder, elevated MFT extents, entropy, PE/ELF/Mach-O headers,
      GGUF/Safetensors model peek, zero-extract ZIP + zip-bomb check, SQLite free-page bloat,
-     magic bytes, mismatch warning, BLAKE3, local SHA-256 + offline VirusTotal URL via `--vt`)
+     magic bytes, mismatch warning, BLAKE3, local SHA-256 + offline VirusTotal URL via `--vt`;
+     on macOS also BSD flags, quarantine, WhereFroms, Finder tags/comment, optional `--codesign`)
    - Big/old/waste?     -> `folders`, `largest`, `extensions`, `search`, `duplicates --min-size 1MB`,
      `empty`, `insights`, `cleanup`, `tree --depth 2 --json --compact`
    - Shareable report?  -> `diskx report <path> -o report.html` (brief, reclaim breakdown, apps, interactive treemap)

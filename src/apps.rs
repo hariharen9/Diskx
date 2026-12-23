@@ -6,7 +6,7 @@
 //! `ScanResult` (zero extra `stat()` calls).
 //!
 //! Every finding includes:
-//! - `category`: `ai_ml` | `dev_toolchain` | `containers_vms` | `browsers` | `games` | `system`
+//! - `category`: `ai_ml` | `dev_toolchain` | `containers_vms` | `browsers` | `games` | `system` | `trash`
 //! - `risk`: `regenerable` | `review` | `system_critical`
 //! - `reason`: human-readable explanation
 //! - `suggested_command`: safe, native ecosystem command (advisory only; never executed)
@@ -68,6 +68,21 @@ fn norm_path(s: &str) -> String {
     s.to_lowercase().replace('\\', "/")
 }
 
+/// Build a lowercased, root-anchored path from target + relative path so
+/// ecosystem rules work regardless of whether the user scanned `/`, `~`, or a
+/// specific `~/Library/...` subfolder.
+fn full_path_l(target_l: &str, path_l: &str) -> String {
+    let t = target_l.trim_matches('/');
+    let p = path_l.trim_matches('/');
+    if t.is_empty() {
+        format!("/{}", p)
+    } else if p.is_empty() {
+        format!("/{}", t)
+    } else {
+        format!("/{}/{}", t, p)
+    }
+}
+
 fn dir_has_child(res: &ScanResult, dir_idx: u32, child_name_lower: &str) -> bool {
     let mut c = res.entries[dir_idx as usize].first_child;
     while c != NONE {
@@ -103,7 +118,13 @@ fn under_claimed(res: &ScanResult, idx: u32, claimed: &HashSet<u32>) -> bool {
     false
 }
 
-fn match_dir(res: &ScanResult, idx: u32, name_l: &str, path_l: &str) -> Option<MatchSpec> {
+fn match_dir(
+    res: &ScanResult,
+    idx: u32,
+    name_l: &str,
+    path_l: &str,
+    full_l: &str,
+) -> Option<MatchSpec> {
     // --- AI / ML model stores & caches ---
     if name_l == "huggingface" && (path_l.contains(".cache/huggingface") || path_l == "huggingface")
     {
@@ -339,7 +360,7 @@ fn match_dir(res: &ScanResult, idx: u32, name_l: &str, path_l: &str) -> Option<M
             suggested_command: "dotnet nuget locals all --clear",
         });
     }
-    if name_l == "deriveddata" && path_l.contains("xcode") {
+    if name_l == "deriveddata" && full_l.ends_with("/xcode/deriveddata") {
         return Some(MatchSpec {
             ecosystem: "xcode",
             label: "Xcode DerivedData",
@@ -357,6 +378,165 @@ fn match_dir(res: &ScanResult, idx: u32, name_l: &str, path_l: &str) -> Option<M
             risk: "review",
             reason: "Android virtual device disk images",
             suggested_command: "avdmanager list avd",
+        });
+    }
+
+    // --- macOS ecosystems & developer caches ---
+    if name_l == "homebrew"
+        && (full_l.ends_with("/caches/homebrew") || full_l.ends_with("/.cache/homebrew"))
+    {
+        return Some(MatchSpec {
+            ecosystem: "homebrew",
+            label: "Homebrew cache / downloads",
+            category: "dev_toolchain",
+            risk: "regenerable",
+            reason: "downloaded Homebrew bottles, formulae tarballs, and cache",
+            suggested_command: "brew cleanup",
+        });
+    }
+    if name_l == "com.apple.dt.xcode" && full_l.ends_with("/caches/com.apple.dt.xcode") {
+        return Some(MatchSpec {
+            ecosystem: "xcode_cache",
+            label: "Xcode caches",
+            category: "dev_toolchain",
+            risk: "regenerable",
+            reason: "Xcode compile caches, indexes, and downloads",
+            suggested_command: "Clear caches after quitting Xcode (review ~/Library/Caches/com.apple.dt.Xcode)",
+        });
+    }
+    if name_l == "archives" && full_l.ends_with("/xcode/archives") {
+        return Some(MatchSpec {
+            ecosystem: "xcode_archives",
+            label: "Xcode Archives",
+            category: "dev_toolchain",
+            risk: "review",
+            reason: "archived app builds, dSYMs, and Organizer archives",
+            suggested_command: "Review in Xcode Organizer → Archives",
+        });
+    }
+    if matches!(
+        name_l,
+        "ios devicesupport"
+            | "watchos devicesupport"
+            | "tvos devicesupport"
+            | "visionos devicesupport"
+    ) && full_l.contains("/xcode/")
+    {
+        return Some(MatchSpec {
+            ecosystem: "xcode_device_support",
+            label: "Xcode device symbols",
+            category: "dev_toolchain",
+            risk: "regenerable",
+            reason: "copied device symbols and crash logs for connected Apple devices",
+            suggested_command: "Review ~/Library/Developer/Xcode/*DeviceSupport (recreated on device connect)",
+        });
+    }
+    if name_l == "coresimulator" && full_l.ends_with("/developer/coresimulator") {
+        return Some(MatchSpec {
+            ecosystem: "core_simulator",
+            label: "CoreSimulator devices & runtimes",
+            category: "dev_toolchain",
+            risk: "review",
+            reason: "iOS/watchOS/tvOS simulator device data and runtime images",
+            suggested_command: "xcrun simctl delete unavailable",
+        });
+    }
+    if name_l == "cocoapods"
+        && (full_l.ends_with("/caches/cocoapods") || full_l.ends_with("/.cocoapods"))
+    {
+        return Some(MatchSpec {
+            ecosystem: "cocoapods",
+            label: "CocoaPods cache",
+            category: "dev_toolchain",
+            risk: "regenerable",
+            reason: "cached CocoaPods specs and binary pod downloads",
+            suggested_command: "pod cache clean --all",
+        });
+    }
+    if name_l == "org.swift.swiftpm" && full_l.ends_with("/caches/org.swift.swiftpm") {
+        return Some(MatchSpec {
+            ecosystem: "swiftpm",
+            label: "Swift Package Manager cache",
+            category: "dev_toolchain",
+            risk: "regenerable",
+            reason: "downloaded Swift packages, repositories, and manifests",
+            suggested_command: "swift package purge-cache",
+        });
+    }
+    if name_l == "jetbrains" && full_l.ends_with("/caches/jetbrains") {
+        return Some(MatchSpec {
+            ecosystem: "jetbrains",
+            label: "JetBrains IDE caches",
+            category: "dev_toolchain",
+            risk: "regenerable",
+            reason: "IntelliJ/JetBrains IDE indexes, caches, and logs",
+            suggested_command: "Use IDE → Invalidate Caches / Restart",
+        });
+    }
+
+    // --- macOS containers, VMs, and Trash ---
+    if full_l.ends_with("/containers/com.docker.docker")
+        || full_l.ends_with("/group containers/group.com.docker")
+    {
+        return Some(MatchSpec {
+            ecosystem: "docker",
+            label: "Docker Desktop data",
+            category: "containers_vms",
+            risk: "review",
+            reason: "Docker Desktop VM disk, images, containers, and volumes",
+            suggested_command: "docker system df",
+        });
+    }
+    if name_l.ends_with(".utm") {
+        return Some(MatchSpec {
+            ecosystem: "utm",
+            label: "UTM virtual machine bundle",
+            category: "containers_vms",
+            risk: "review",
+            reason: "UTM/QEMU virtual machine bundle and disk images",
+            suggested_command: "Manage via the UTM app",
+        });
+    }
+    if name_l.ends_with(".pvm") {
+        return Some(MatchSpec {
+            ecosystem: "parallels",
+            label: "Parallels VM bundle",
+            category: "containers_vms",
+            risk: "review",
+            reason: "Parallels Desktop virtual machine bundle and disk images",
+            suggested_command: "Manage via Parallels Desktop",
+        });
+    }
+    if name_l.ends_with(".vmwarevm") {
+        return Some(MatchSpec {
+            ecosystem: "vmware_fusion",
+            label: "VMware Fusion VM bundle",
+            category: "containers_vms",
+            risk: "review",
+            reason: "VMware Fusion virtual machine bundle and virtual disks",
+            suggested_command: "Manage via VMware Fusion",
+        });
+    }
+    if name_l == "virtualbox vms" && full_l.ends_with("/virtualbox vms") {
+        return Some(MatchSpec {
+            ecosystem: "virtualbox",
+            label: "VirtualBox VMs",
+            category: "containers_vms",
+            risk: "review",
+            reason: "VirtualBox virtual machine disks and snapshots",
+            suggested_command: "vboxmanage list vms",
+        });
+    }
+    if (name_l == ".trash" && full_l.ends_with("/.trash"))
+        || (name_l == ".trashes" && full_l.ends_with("/.trashes"))
+    {
+        return Some(MatchSpec {
+            ecosystem: "trash",
+            label: "Trash (recoverable)",
+            category: "trash",
+            risk: "review",
+            reason: "files moved to Trash by Finder or apps (recoverable until emptied)",
+            suggested_command: "Review Finder Trash; empty via Finder → Empty Trash (irreversible)",
         });
     }
 
@@ -424,7 +604,7 @@ fn match_dir(res: &ScanResult, idx: u32, name_l: &str, path_l: &str) -> Option<M
     None
 }
 
-fn match_loose_file(name_l: &str, logical: u64) -> Option<MatchSpec> {
+fn match_loose_file(name_l: &str, logical: u64, full_l: &str) -> Option<MatchSpec> {
     if matches!(name_l, "pagefile.sys" | "hiberfil.sys" | "swapfile.sys") {
         return Some(MatchSpec {
             ecosystem: "windows_paging",
@@ -436,6 +616,20 @@ fn match_loose_file(name_l: &str, logical: u64) -> Option<MatchSpec> {
         });
     }
     let ext = extension_of(name_l).unwrap_or_default();
+    if name_l == "docker.raw"
+        && (full_l.contains("/com.docker.")
+            || full_l.contains("/group.com.docker/")
+            || full_l.contains("/docker/desktop/"))
+    {
+        return Some(MatchSpec {
+            ecosystem: "docker_vm",
+            label: "Docker Desktop VM disk",
+            category: "containers_vms",
+            risk: "review",
+            reason: "Docker Desktop Linux VM virtual disk (images, containers, volumes)",
+            suggested_command: "docker system df",
+        });
+    }
     if matches!(
         ext.as_str(),
         "gguf" | "safetensors" | "ckpt" | "onnx" | "pth"
@@ -467,6 +661,7 @@ fn match_loose_file(name_l: &str, logical: u64) -> Option<MatchSpec> {
 
 /// Fingerprint ecosystems, AI model stores, dev caches, virtual disks, and system files.
 pub fn analyze_apps(res: &ScanResult, top: usize) -> AppsReport {
+    let target_l = norm_path(&res.meta.target);
     let mut dir_candidates: Vec<(usize, u32, MatchSpec)> = Vec::new();
     for (i, e) in res.entries.iter().enumerate() {
         if i == 0 || !e.is_dir() || e.is_reparse() {
@@ -475,7 +670,8 @@ pub fn analyze_apps(res: &ScanResult, top: usize) -> AppsReport {
         let idx = i as u32;
         let name_l = res.name(idx).to_lowercase();
         let path_l = norm_path(&res.rel_path(idx));
-        if let Some(spec) = match_dir(res, idx, &name_l, &path_l) {
+        let full_l = full_path_l(&target_l, &path_l);
+        if let Some(spec) = match_dir(res, idx, &name_l, &path_l, &full_l) {
             dir_candidates.push((entry_depth(res, idx), idx, spec));
         }
     }
@@ -516,7 +712,9 @@ pub fn analyze_apps(res: &ScanResult, top: usize) -> AppsReport {
             continue;
         }
         let name_l = res.name(idx).to_lowercase();
-        if let Some(spec) = match_loose_file(&name_l, e.logical) {
+        let path_l = norm_path(&res.rel_path(idx));
+        let full_l = full_path_l(&target_l, &path_l);
+        if let Some(spec) = match_loose_file(&name_l, e.logical, &full_l) {
             findings.push(AppFinding {
                 idx,
                 ecosystem: spec.ecosystem,

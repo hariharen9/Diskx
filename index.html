@@ -2155,6 +2155,16 @@
                             <p>Reads download provenance &mdash; Windows Mark-of-the-Web streams, macOS WhereFroms xattrs, and Linux xdg origin xattrs &mdash; to rank which domains filled your Downloads folder.</p>
                         </div>
                         <div class="tg-box">
+                            <h4>macOS File Forensics</h4>
+                            <div class="tg-chips">
+                                <code>diskx file</code>
+                                <code>quarantine</code>
+                                <code>Finder tags</code>
+                                <code>--codesign</code>
+                            </div>
+                            <p>BSD flags (compressed / dataless iCloud placeholders), <code>com.apple.quarantine</code>, WhereFroms provenance, Finder tags/comment/FinderInfo, and an opt-in read-only <code>codesign</code> + <code>spctl</code> summary (hardened runtime, team ID, Gatekeeper &amp; notarization).</p>
+                        </div>
+                        <div class="tg-box">
                             <h4>Zero-Extract Archive Peek</h4>
                             <div class="tg-chips">
                                 <code>.zip</code>
@@ -2352,7 +2362,7 @@
                                 <code>snapshot</code>
                                 <code>session</code>
                             </div>
-                            <p>AI/dev caches, cloud/sparse flags, advisory candidates, baselines, reuse.</p>
+                            <p>AI/dev caches (incl. Xcode/Homebrew), cloud/sparse flags, advisory candidates, baselines, reuse.</p>
                         </div>
                     </div>
                     <p class="note">
@@ -2633,14 +2643,14 @@
                                 </tr>
                                 <tr>
                                     <td>AI model &amp; cache detection</td>
-                                    <td class="dx">GGUF/Safetensors peek, Ollama, HF, dev caches</td>
+                                    <td class="dx">GGUF/Safetensors peek, Ollama, HF, dev caches, macOS Xcode/Homebrew/VM/Trash</td>
                                     <td>—</td>
                                     <td>—</td>
                                     <td>—</td>
                                 </tr>
                                 <tr>
                                     <td>Single-file forensics</td>
-                                    <td class="dx">PE/ELF/Mach-O, entropy, ZIP, SQLite, SHA-256/VT</td>
+                                    <td class="dx">PE/ELF/Mach-O, entropy, ZIP, SQLite, SHA-256/VT, macOS flags/quarantine/WhereFroms/Finder/codesign</td>
                                     <td>—</td>
                                     <td>—</td>
                                     <td>—</td>
@@ -2792,6 +2802,14 @@
                                 Yes. Binaries cover macOS (Intel and Apple
                                 Silicon) and Linux (x86_64 and aarch64), using
                                 the portable engine, which the output reports.
+                                On macOS, <code>diskx file</code> reads BSD
+                                flags, quarantine, WhereFroms, Finder metadata
+                                and optional read-only
+                                <code>--codesign</code>/Gatekeeper status, while
+                                <code>diskx apps</code> recognizes Homebrew,
+                                Xcode, CocoaPods, SwiftPM, JetBrains,
+                                Docker.raw, UTM/Parallels/VMware/VirtualBox
+                                bundles and Trash.
                             </p>
                         </details>
                         <details>
@@ -3059,7 +3077,7 @@
             sz(0);
             const T = [
                 ["drives", "mounted drives, free space & NTFS MFT status"],
-                ["apps", "AI/ML models, dev caches, VMs & native commands"],
+                ["apps", "AI/ML models, macOS dev caches, VMs, Trash & native commands"],
                 ["brief", "one-shot digest + deduplicated reclaim math"],
                 ["folder", "folder forensics: kind, risk, dormancy, mix"],
                 ["origins", "download domains & URLs (Windows ADS, macOS/Linux xattrs)"],
@@ -3074,7 +3092,7 @@
                 ["empty", "files and directories"],
                 ["insights", "large, old, cold, temp, distributions"],
                 ["cleanup", "candidates by category with risk tags"],
-                ["file", "ADS/xattrs, MFT, BLAKE3, SHA-256 & VT link"],
+                ["file", "ADS/xattrs, macOS flags/quarantine/Finder/codesign, MFT, BLAKE3, SHA-256 & VT link"],
                 ["git", "tracked, gitignored, untracked & .git sizes"],
                 ["diff", "auto snapshots + recent-activity fallback"],
                 ["snapshot", "save, list, or delete .dxsnap snapshots"],
@@ -3119,6 +3137,10 @@
                     "Cross-platform",
                     "Windows x86_64, macOS Intel + Apple Silicon, Linux x86_64 + aarch64.",
                 ],
+                [
+                    "macOS intelligence",
+                    "<code>diskx file</code>: BSD flags, quarantine, WhereFroms, Finder tags/comment/FinderInfo, dataless iCloud placeholders, optional read-only <code>--codesign</code>/Gatekeeper summary. <code>diskx apps</code>: Homebrew, Xcode, CocoaPods, SwiftPM, JetBrains, Docker <code>Docker.raw</code>, UTM/Parallels/VMware/VirtualBox, Trash.",
+                ],
             ];
             const A = [
                 [
@@ -3140,6 +3162,10 @@
                 [
                     "Discoverable",
                     "<code>diskx --help</code> documents every command. Shell completions for bash, zsh, fish, PowerShell and elvish.",
+                ],
+                [
+                    "macOS-aware",
+                    "Reads native BSD flags, quarantine, WhereFroms, Finder metadata and optional codesign/Gatekeeper status; fingerprints Homebrew, Xcode, CocoaPods, SwiftPM, JetBrains, Docker.raw, VM bundles and Trash.",
                 ],
             ];
             $("#ar").innerHTML = A.map(
@@ -3244,9 +3270,11 @@
                     h: out(
                         "diskx apps ~",
                         `<span class="c2"> 12.4 GB</span>  Ollama models          <span class="c1">[review]</span>      <span class="mu">hint: ollama list</span>
-<span class="c2">  8.2 GB</span>  Rust target/ output    <span class="c2">[regenerable]</span> <span class="mu">hint: cargo clean</span>
-<span class="c2">  3.1 GB</span>  uv package cache       <span class="c2">[regenerable]</span> <span class="mu">hint: uv cache clean</span>`,
-                        "diskx apps ~\ndiskx caches . --json --compact",
+<span class="c2">  4.8 GB</span>  Xcode DerivedData      <span class="c2">[regenerable]</span> <span class="mu">hint: Xcode Settings → Locations</span>
+<span class="c2">  3.1 GB</span>  Homebrew cache         <span class="c2">[regenerable]</span> <span class="mu">hint: brew cleanup</span>
+<span class="c2">  2.2 GB</span>  Docker Desktop VM disk <span class="c1">[review]</span>      <span class="mu">hint: docker system df</span>
+<span class="c2">  1.4 GB</span>  Trash (recoverable)    <span class="c1">[review]</span>      <span class="mu">hint: Review Finder Trash</span>`,
+                        "diskx apps ~\ndiskx apps ~/Library --json --compact\ndiskx caches . --json --compact",
                     ),
                 },
                 {
@@ -3309,9 +3337,11 @@
                         `<span class="c1">Content</span>  Plain text [text]  ·  UTF-8 · CRLF
 <span class="c1">Sizes</span>    1,013 B logical · 1,013 B allocated
 <span class="c1">NTFS</span>     File ID 760538 · Attributes A (0x20)
+<span class="mu">macOS</span>    BSD flags 0x80020 (compressed, restricted) · quarantine · WhereFroms · Finder tags
+<span class="mu">         Code signature signed · id com.apple.ls · Gatekeeper/notarization (--codesign)</span>
 <span class="c1">SHA-256</span>  … <span class="mu">· local VirusTotal link (zero upload)</span>
-<span class="mu">also: diskx file report.pdf --vt --json · ADS, xattrs, magic bytes, BLAKE3</span>`,
-                        "diskx Cargo.toml\ndiskx file report.pdf --vt --json",
+<span class="mu">also: diskx file report.pdf --vt --json · ADS, xattrs, macOS metadata, magic bytes, BLAKE3</span>`,
+                        "diskx Cargo.toml\ndiskx file report.pdf --vt --json\ndiskx file ~/Downloads/app.dmg --codesign --json --compact",
                     ),
                 },
                 {
@@ -3434,6 +3464,7 @@
                     "diskx git",
                     "diskx diff",
                     "diskx file model.gguf",
+                    "diskx file app.dmg --codesign",
                     "diskx report -o report.html",
                     "diskx mcp",
                 ];
@@ -3446,6 +3477,7 @@
                     "diskx apps ~ --json --compact",
                     "diskx origins ~\\Downloads",
                     "diskx file model.gguf",
+                    "diskx apps ~/Library --json --compact",
                     "diskx recent 24h",
                     "diskx health .",
                     "diskx mcp",

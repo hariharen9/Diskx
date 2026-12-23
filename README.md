@@ -50,14 +50,14 @@ diskx explore                          # interactive TUI with treemap
 - **Search & targeting**: `diskx search <pattern>` (substring or glob over names and paths), plus `--exclude`, `--filter`, `--extension`, `--min-size`, `--max-size`, `--older-than`, `--newer-than` across commands.
 - **Cleanup intelligence (read-only)**: `diskx cleanup` groups cleanup candidates (temp/cache/build dirs, large/old logs, old installers, crash dumps, large old files) with reasons and sizes. Nothing is ever deleted; an opt-in `--export-script` writes a reviewable script that moves chosen items to the Recycle Bin / trash.
 - **Mounted drives overview** (`diskx drives`): cross-platform table of all mounted drives/volumes with capacity, used/free bytes, filesystem type, cluster geometry, and NTFS `$MFT` engine availability.
-- **Ecosystem & AI-model fingerprinting** (`diskx apps` / `diskx caches`): detects HuggingFace, Ollama, LM Studio, PyTorch, pip/uv, loose `.gguf`/`.safetensors` weights, Cargo/`target`, npm/pnpm/yarn/node_modules, Python venv/caches, Go, Gradle, Maven, NuGet, Xcode, Android AVDs, Docker, WSL2/VM disks, browser caches, Steam, and Windows system files — with `risk` tags and safe native reclaim commands (advisory only).
+- **Ecosystem & AI-model fingerprinting** (`diskx apps` / `diskx caches`): detects HuggingFace, Ollama, LM Studio, PyTorch, pip/uv, loose `.gguf`/`.safetensors` weights, Cargo/`target`, npm/pnpm/yarn/node_modules, Python venv/caches, Go, Gradle, Maven, NuGet, Xcode (DerivedData, Archives, DeviceSupport, CoreSimulator), Homebrew caches, CocoaPods, SwiftPM, JetBrains IDEs, Android AVDs, Docker Desktop (`Docker.raw`), UTM/Parallels/VMware/VirtualBox VMs, WSL2 VM disks, Trash, browser caches, Steam, and Windows system files — with `risk` tags and safe native reclaim commands (advisory only).
 - **Deduplicated reclaimable math + risk tags**: unified non-overlapping engine shared by `brief` and `apps` (`truly_reclaimable_bytes`, `double_count_avoided_bytes`, `risk: regenerable|review|user_data|system_critical`) so agents never double-count duplicates or caches inside `target/` / `node_modules/`.
 - **One-shot executive brief** (`diskx brief [--with-duplicates]`): single round-trip digest combining volume health/status, optional snapshot growth rate & runway, classified top drivers, Git repo summary, **deduplicated** reclaimable breakdown (keeping `review_only` large old files separate), and concrete read-only next actions.
 - **Folder forensics** (`diskx folder <dir>` / `diskx inspect <dir>`): semantic classification (`kind`), `risk` tag (`regenerable`, `review`, `user_data`, `system_critical`), evidence signals, dormancy detection, content category mix, storage anomalies (cloud/sparse/compressed), nested Git repos, and nested caches.
 - **Download-origin forensics** (`diskx origins`): reads OS/browser download provenance across a folder to rank which websites/domains downloaded the most bytes, with exact source URLs (`HostUrl` / `ReferrerUrl`): Windows NTFS `:Zone.Identifier` ADS (Mark of the Web), macOS `com.apple.metadata:kMDItemWhereFroms` xattr (binary/XML plist), and Linux `user.xdg.origin.url` / `user.xdg.referrer.url` xattrs.
 - **Instant recent-activity triage** (`diskx recent [WINDOW]`): pure `ScanResult` pass listing files created or modified within `30m`, `1h`, `24h`, `7d`, etc., ranked by size or recency.
 - **Structural diagnostics** (`diskx health`): finds tiny-file hotspots (`>= 100` files, avg `<= 16 KB`) with slack bytes, hard-link groups, cross-platform case-collision traps (`Readme.md` vs `readme.md`), and `MAX_PATH` landmines (`>= 240` / `>= 260` chars).
-- **Deep single-file inspection** (`diskx <file>` / `diskx file` / `diskx inspect <file>`): exact on-disk allocated/compressed size (`GetCompressedFileSizeW` on Windows, `st_blocks` on Unix), hard-link paths, NTFS alternate data streams (incl. `:Zone.Identifier` preview) / Unix `xattrs`, elevated NTFS `$MFT` record internals, **Shannon entropy (`0.00–8.00`)**, **PE / ELF / Mach-O executable headers** (arch, subsystem, timestamp, packed warning), **GGUF & Safetensors AI model headers** (architecture, name, tensors, dtypes, estimated params), **zero-extraction ZIP central directory peek** (compression ratio, top 5 entries, zip-bomb warning), **SQLite free-page bloat peek**, magic-byte sniffing, extension mismatch warnings, text encoding/line endings, **BLAKE3 + local SHA-256**, and an offline **VirusTotal link** (`--vt`, zero network / zero uploads).
+- **Deep single-file inspection** (`diskx <file>` / `diskx file` / `diskx inspect <file>`): exact on-disk allocated/compressed size (`GetCompressedFileSizeW` on Windows, `st_blocks` on Unix), hard-link paths, NTFS alternate data streams (incl. `:Zone.Identifier` preview) / Unix `xattrs`, elevated NTFS `$MFT` record internals, **Shannon entropy (`0.00–8.00`)**, **PE / ELF / Mach-O executable headers** (arch, subsystem, timestamp, packed warning), **GGUF & Safetensors AI model headers** (architecture, name, tensors, dtypes, estimated params), **zero-extraction ZIP central directory peek** (compression ratio, top 5 entries, zip-bomb warning), **SQLite free-page bloat peek**, magic-byte sniffing, extension mismatch warnings, text encoding/line endings, **BLAKE3 + local SHA-256**, and an offline **VirusTotal link** (`--vt`, zero network / zero uploads). On macOS it also reports BSD flags (`st_flags` incl. `UF_COMPRESSED` and `SF_DATALESS`), quarantine (`com.apple.quarantine`), download provenance (`kMDItemWhereFroms`), Finder tags/comment/FinderInfo, and — with `--codesign` — an optional read-only `codesign`/`spctl` summary (signed, hardened runtime, team ID, authorities, Gatekeeper/notarization).
 - **Automatic time & change intelligence** (`diskx diff` / `diskx snapshot`): run `diskx diff` with zero setup: first run shows recent-activity (mtime) forensics and auto-saves a rolling baseline; later runs diff against the latest snapshot, pinpoint non-overlapping growing **culprits**, and rotate the newest 10 auto-snapshots per target. Manual `snapshot save|list|delete` is also available.
 - **Git repository storage breakdown** (`diskx git`): auto-detects Git repositories (single repo or multi-repo workspace) from the in-memory index and classifies `tracked`, `ignored`, `untracked`, and `.git` sizes with top ignored directories and zero extra `stat()` calls.
 - **Scriptable output**: stable `diskx/v1` JSON and YAML for every command (including **`diskx tree --json/--yaml`**), token-efficient **`--compact`** mode, self-contained **HTML reports** (`diskx report`) with Executive Brief, deduplicated reclaim breakdown, Apps & Ecosystems panel, and an interactive proportional treemap, full entry-level CSV export (`--csv FILE` or `-` for stdout), shell completions.
@@ -176,10 +176,10 @@ diskx explore ~/Downloads
 diskx [PATH]                     Summary report for a directory, or deep inspection if PATH is a file
 diskx scan [PATH]                Same as above; supports --volume C: (Windows) or --volume / (Unix)
 diskx drives                     List mounted drives/volumes with free space, FS, and MFT status
-diskx apps [PATH]                AI/ML models, dev caches, virtual disks & native commands (alias: caches)
+diskx apps [PATH]                AI/ML models, macOS dev caches, VM disks, Trash & native commands (alias: caches)
 diskx brief [PATH]               One-shot executive brief (health, drivers, git, deduplicated reclaim)
 diskx folder [PATH]              Deep folder forensics (kind, risk, dormancy, mix, nested repos/caches)
-diskx file <FILE>                Deep single-file inspection (alias: inspect; --hash / --vt / --no-hash / --no-mft)
+diskx file <FILE>                Deep single-file inspection (alias: inspect; --hash / --vt / --no-hash / --no-mft / --codesign)
 diskx largest [N] [PATH]         Largest files (N is a shortcut for --top N)
 diskx folders [PATH]             Directories ranked by descendant size
 diskx extensions [PATH]          Storage breakdown by extension
@@ -278,6 +278,10 @@ diskx mcp
 diskx Cargo.toml
 diskx file report.pdf --json --no-hash
 
+# macOS forensics & ecosystems
+diskx apps ~/Library --json --compact
+diskx file ~/Downloads/app.dmg --codesign --json --compact
+
 # Automatic storage diff & Git repo breakdown
 diskx diff                   # recent-activity fallback on first run, exact diff after
 diskx diff ./my-project --json --compact
@@ -346,6 +350,10 @@ Exposed tools (all accept `path`/`volume`, `top`, `sort`, `exclude`, `filter`, `
 
 | Tool | What it returns |
 |---|---|
+| `drives` | Mounted drives/volumes with capacity, free space, filesystem, and NTFS MFT status |
+| `apps` | AI/ML models, macOS dev caches (Homebrew/Xcode/CocoaPods/SwiftPM/JetBrains), Docker/UTM/Parallels/VMware/VirtualBox disks, Trash, browser/Steam caches, risk tags & safe native commands |
+| `brief` | One-shot digest: health, growth rate, classified drivers, Git summary, deduplicated reclaim & next actions |
+| `folder` | Folder forensics: kind, risk, evidence signals, dormancy, category mix, nested repos/caches |
 | `scan` | Summary: totals, counts, largest dirs/files, extensions, warnings |
 | `search` | Files/directories matching a substring or glob (`pattern` required, `type`: file/dir/any) |
 | `largest` | Largest files by logical/allocated size |
@@ -355,10 +363,13 @@ Exposed tools (all accept `path`/`volume`, `top`, `sort`, `exclude`, `filter`, `
 | `empty` | Empty files and directories |
 | `insights` | Large/old/cold files, temp/cache dirs, size & age distribution |
 | `cleanup` | Read-only cleanup candidates grouped by category |
-| `file` | Deep single-file inspection (ADS/xattrs, MFT internals, magic bytes, BLAKE3) |
+| `file` | Deep single-file inspection (ADS/xattrs, macOS BSD flags/quarantine/WhereFroms/Finder tags, optional `codesign`/Gatekeeper, MFT internals, magic bytes, BLAKE3) |
 | `git` | Auto-detected Git repos: tracked, gitignored, untracked, and `.git` sizes |
 | `diff` | Automatic storage diff (recent-activity fallback + rolling baseline) |
 | `snapshot` | Save, list, or delete snapshots under DiskX's own cache directory |
+| `origins` | Download-origin domains & URLs (Windows `:Zone.Identifier`, macOS WhereFroms, Linux xdg xattrs) |
+| `recent` | Files created/modified in a window (`30m`, `1h`, `24h`, `7d`) |
+| `health` | Tiny-file hotspots, hard links, case collisions, MAX_PATH risks |
 | `session` | Inspect or clear the in-memory MCP session scan cache |
 
 MCP clients should discover tools via `initialize` → `tools/list` → `tools/call`. Every tool sets `destructiveHint: false` and all tools except `snapshot` set `readOnlyHint: true`. No tool deletes or modifies user files.
@@ -529,11 +540,13 @@ src/
 ├── brief.rs         One-shot executive brief (health, drivers, git, deduplicated reclaim)
 ├── folder_inspect.rs Deep single-directory forensics (kind, risk, dormancy, mix, caches)
 ├── origins.rs       Download-origin forensics (Windows ADS, macOS WhereFroms, Linux xdg xattrs)
+├── plist.rs         Zero-dep binary/XML plist string parser (WhereFroms, Finder tags/comments)
+├── xattr.rs         Read-only macOS/Linux xattr helpers shared by origins & file forensics
 ├── recent.rs        Instant recent-activity triage (e.g. 30m, 1h, 24h, 7d)
 ├── health.rs        Structural diagnostics (tiny hotspots, hard links, case traps, MAX_PATH)
 ├── peek.rs          Zero-dep entropy, PE/ELF/Mach-O, GGUF/Safetensors, ZIP & SQLite peeks
 ├── sha256.rs        Zero-dependency FIPS 180-4 SHA-256 hasher & VirusTotal link helper
-├── inspect.rs       Deep single-file forensics (ADS/xattrs, MFT, magic bytes, BLAKE3, SHA-256/VT)
+├── inspect.rs       Deep single-file forensics (ADS/xattrs, macOS flags/quarantine/Finder/codesign, MFT, magic bytes, BLAKE3, SHA-256/VT)
 ├── snapshot.rs      Automatic `.dxsnap` snapshots, diff engine, recent-activity fallback
 ├── git_info.rs      Git repository storage breakdown (tracked/ignored/untracked/.git)
 ├── cache.rs         Validated binary volume-snapshot cache

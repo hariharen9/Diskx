@@ -30,6 +30,8 @@ pub struct InspectOptions {
     pub hash: HashMode,
     /// Also query NTFS raw `$MFT` metadata when running elevated on Windows NTFS.
     pub use_mft: bool,
+    /// On macOS, also run read-only `codesign`/`spctl` checks (signed, hardened runtime, notarization).
+    pub codesign: bool,
 }
 
 impl Default for InspectOptions {
@@ -37,6 +39,7 @@ impl Default for InspectOptions {
         InspectOptions {
             hash: HashMode::Auto,
             use_mft: true,
+            codesign: false,
         }
     }
 }
@@ -109,6 +112,64 @@ pub struct UnixMeta {
 }
 
 #[derive(Clone, Debug, Default)]
+pub struct FinderTag {
+    pub name: String,
+    /// Finder color index (0 = none, 1 gray, 2 green, 3 purple, 4 blue, 5 yellow, 6 red, 7 orange).
+    pub color: Option<u8>,
+    pub color_name: Option<&'static str>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct FinderMeta {
+    pub tags: Vec<FinderTag>,
+    pub comment: Option<String>,
+    pub file_type: Option<String>,
+    pub creator: Option<String>,
+    pub flags: Option<u16>,
+    pub flag_labels: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct QuarantineInfo {
+    pub flags: Option<u32>,
+    pub flags_hex: Option<String>,
+    pub timestamp_unix: Option<i64>,
+    pub timestamp: Option<String>,
+    pub agent: Option<String>,
+    pub uuid: Option<String>,
+    pub raw: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CodeSignInfo {
+    pub signed: bool,
+    pub identifier: Option<String>,
+    pub format: Option<String>,
+    pub flags: Option<String>,
+    pub hardened_runtime: bool,
+    pub ad_hoc: bool,
+    pub team_id: Option<String>,
+    pub authorities: Vec<String>,
+    pub timestamp: Option<String>,
+    pub notarized: Option<bool>,
+    pub gatekeeper_accepted: Option<bool>,
+    pub gatekeeper_source: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct MacosMeta {
+    pub bsd_flags: u32,
+    pub bsd_flag_labels: Vec<String>,
+    pub compressed: bool,
+    pub dataless: bool,
+    pub where_froms: Vec<String>,
+    pub quarantine: Option<QuarantineInfo>,
+    pub finder: FinderMeta,
+    pub codesign: Option<CodeSignInfo>,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct WindowsMeta {
     pub file_id: Option<u64>,
     pub volume_serial: Option<u32>,
@@ -163,6 +224,7 @@ pub struct FileReport {
     pub xattrs: Vec<XattrInfo>,
     pub windows: Option<WindowsMeta>,
     pub unix: Option<UnixMeta>,
+    pub macos: Option<MacosMeta>,
     pub mft: Option<MftFileInfo>,
     pub storage_flags: Vec<String>,
     pub notes: Vec<String>,
@@ -776,6 +838,339 @@ fn list_xattrs(path: &Path) -> Vec<XattrInfo> {
     out
 }
 
+#[cfg(target_os = "macos")]
+const MACOS_UF_DATAVAULT: u32 = 0x0000_0080;
+#[cfg(target_os = "macos")]
+const MACOS_SF_RESTRICTED: u32 = 0x0008_0000;
+#[cfg(target_os = "macos")]
+const MACOS_SF_NOUNLINK: u32 = 0x0010_0000;
+#[cfg(target_os = "macos")]
+const MACOS_SF_FIRMLINK: u32 = 0x0080_0000;
+#[cfg(target_os = "macos")]
+const MACOS_SF_DATALESS: u32 = 0x4000_0000;
+
+#[cfg(target_os = "macos")]
+const MACOS_BSD_FLAG_BITS: &[(u32, &str)] = &[
+    (libc::UF_NODUMP, "nodump"),
+    (libc::UF_IMMUTABLE, "immutable"),
+    (libc::UF_APPEND, "append-only"),
+    (libc::UF_OPAQUE, "opaque"),
+    (libc::UF_COMPRESSED, "compressed"),
+    (libc::UF_TRACKED, "tracked"),
+    (MACOS_UF_DATAVAULT, "datavault"),
+    (libc::UF_HIDDEN, "hidden"),
+    (libc::SF_ARCHIVED, "archived"),
+    (libc::SF_IMMUTABLE, "system-immutable"),
+    (libc::SF_APPEND, "system-append-only"),
+    (MACOS_SF_RESTRICTED, "restricted"),
+    (MACOS_SF_NOUNLINK, "nounlink"),
+    (MACOS_SF_FIRMLINK, "firmlink"),
+    (MACOS_SF_DATALESS, "dataless"),
+];
+
+#[cfg(target_os = "macos")]
+fn macos_flag_labels(flags: u32) -> Vec<String> {
+    MACOS_BSD_FLAG_BITS
+        .iter()
+        .filter(|(bit, _)| flags & bit != 0)
+        .map(|(_, label)| (*label).to_string())
+        .collect()
+}
+
+#[cfg(any(target_os = "macos", test))]
+const FINDER_FLAG_BITS: &[(u16, &str)] = &[
+    (0x0001, "on-desktop"),
+    (0x0040, "shared"),
+    (0x0080, "no-inits"),
+    (0x0100, "inited"),
+    (0x0400, "custom-icon"),
+    (0x0800, "stationery"),
+    (0x1000, "name-locked"),
+    (0x2000, "bundle"),
+    (0x4000, "hidden"),
+    (0x8000, "alias"),
+];
+
+#[cfg(any(target_os = "macos", test))]
+fn finder_flag_labels(flags: u16) -> Vec<String> {
+    FINDER_FLAG_BITS
+        .iter()
+        .filter(|(bit, _)| flags & bit != 0)
+        .map(|(_, label)| (*label).to_string())
+        .collect()
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn fourcc(bytes: &[u8]) -> Option<String> {
+    if bytes.len() < 4 || bytes[..4].iter().all(|&b| b == 0) {
+        return None;
+    }
+    if bytes[..4].iter().all(|b| (0x20..=0x7E).contains(b)) {
+        Some(String::from_utf8_lossy(&bytes[..4]).to_string())
+    } else {
+        Some(format!("0x{}", hex_compact(&bytes[..4])))
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn parse_quarantine_bytes(bytes: &[u8]) -> QuarantineInfo {
+    let raw = String::from_utf8_lossy(bytes)
+        .trim_matches(|c: char| c == '\0' || c.is_whitespace())
+        .to_string();
+    let mut q = QuarantineInfo {
+        raw: Some(raw.clone()),
+        ..Default::default()
+    };
+    let mut parts = raw.splitn(4, ';');
+    if let Some(flags) = parts.next() {
+        let flags = flags.trim().trim_start_matches("0x");
+        if let Ok(v) = u32::from_str_radix(flags, 16) {
+            q.flags = Some(v);
+            q.flags_hex = Some(format!("0x{:04x}", v));
+        }
+    }
+    if let Some(ts) = parts.next() {
+        let ts = ts.trim().trim_start_matches("0x");
+        if let Ok(v) = i64::from_str_radix(ts, 16)
+            && v > 0
+        {
+            q.timestamp_unix = Some(v);
+            q.timestamp = Some(format::format_unix_date(v));
+        }
+    }
+    if let Some(agent) = parts.next() {
+        let agent = agent.trim();
+        if !agent.is_empty() {
+            q.agent = Some(agent.to_string());
+        }
+    }
+    if let Some(uuid) = parts.next() {
+        let uuid = uuid.trim();
+        if !uuid.is_empty() {
+            q.uuid = Some(uuid.to_string());
+        }
+    }
+    q
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn tag_color_name(color: u8) -> Option<&'static str> {
+    match color {
+        1 => Some("gray"),
+        2 => Some("green"),
+        3 => Some("purple"),
+        4 => Some("blue"),
+        5 => Some("yellow"),
+        6 => Some("red"),
+        7 => Some("orange"),
+        _ => None,
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn parse_finder_tag(raw: &str) -> FinderTag {
+    if let Some((name, color)) = raw.rsplit_once('\n')
+        && let Ok(c) = color.trim().parse::<u8>()
+        && c <= 7
+        && !name.is_empty()
+    {
+        return FinderTag {
+            name: name.to_string(),
+            color: Some(c),
+            color_name: tag_color_name(c),
+        };
+    }
+    FinderTag {
+        name: raw.to_string(),
+        color: None,
+        color_name: None,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn inspect_finder(path: &Path) -> FinderMeta {
+    let mut finder = FinderMeta::default();
+    if let Some(bytes) = crate::xattr::read_xattr(path, "com.apple.metadata:_kMDItemUserTags") {
+        for tag in crate::plist::parse_plist_strings(&bytes) {
+            let tag = tag.trim();
+            if !tag.is_empty() {
+                finder.tags.push(parse_finder_tag(tag));
+            }
+        }
+    }
+    if let Some(bytes) = crate::xattr::read_xattr(path, "com.apple.metadata:kMDItemFinderComment")
+        && let Some(comment) = crate::plist::parse_plist_strings(&bytes).into_iter().next()
+    {
+        let comment = comment.trim();
+        if !comment.is_empty() {
+            finder.comment = Some(comment.to_string());
+        }
+    }
+    if let Some(bytes) = crate::xattr::read_xattr(path, "com.apple.FinderInfo")
+        && bytes.len() >= 10
+    {
+        finder.file_type = fourcc(&bytes[0..4]);
+        finder.creator = fourcc(&bytes[4..8]);
+        let flags = u16::from_be_bytes([bytes[8], bytes[9]]);
+        finder.flags = Some(flags);
+        finder.flag_labels = finder_flag_labels(flags);
+    }
+    finder
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn parse_codesign_output(text: &str, info: &mut CodeSignInfo) {
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(v) = line.strip_prefix("Identifier=") {
+            let v = v.trim();
+            if !v.is_empty() {
+                info.identifier = Some(v.to_string());
+            }
+        } else if let Some(v) = line.strip_prefix("Format=") {
+            let v = v.trim();
+            if !v.is_empty() {
+                info.format = Some(v.to_string());
+            }
+        } else if let Some(v) = line.strip_prefix("TeamIdentifier=") {
+            let v = v.trim();
+            if !v.is_empty() && v != "not set" {
+                info.team_id = Some(v.to_string());
+            }
+        } else if let Some(v) = line.strip_prefix("Authority=") {
+            let v = v.trim();
+            if !v.is_empty() {
+                info.authorities.push(v.to_string());
+            }
+        } else if let Some(v) = line.strip_prefix("Timestamp=") {
+            let v = v.trim();
+            if !v.is_empty() {
+                info.timestamp = Some(v.to_string());
+            }
+        } else if let Some(v) = line.strip_prefix("Signature=") {
+            if v.trim().eq_ignore_ascii_case("adhoc") {
+                info.ad_hoc = true;
+            }
+        } else if let Some(idx) = line.find("flags=") {
+            let rest = &line[idx + "flags=".len()..];
+            let token = rest.split_whitespace().next().unwrap_or("");
+            if !token.is_empty() {
+                info.flags = Some(token.to_string());
+                info.hardened_runtime = token.contains("runtime");
+                if token.contains("adhoc") {
+                    info.ad_hoc = true;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn run_codesign_check(path: &Path) -> CodeSignInfo {
+    let mut info = CodeSignInfo::default();
+    match std::process::Command::new("/usr/bin/codesign")
+        .args(["-dv", "--verbose=2"])
+        .arg(path)
+        .output()
+    {
+        Ok(out) => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let text = format!("{}\n{}", stdout, stderr);
+            if out.status.success() {
+                info.signed = true;
+                parse_codesign_output(&text, &mut info);
+            } else {
+                let msg = text
+                    .lines()
+                    .map(str::trim)
+                    .rfind(|l| !l.is_empty())
+                    .unwrap_or("")
+                    .to_string();
+                if msg.to_lowercase().contains("not signed") {
+                    info.error = Some("not signed".to_string());
+                } else if msg.is_empty() {
+                    info.error = Some(format!("codesign exited with status {}", out.status));
+                } else {
+                    info.error = Some(msg);
+                }
+            }
+        }
+        Err(e) => info.error = Some(format!("failed to run codesign: {}", e)),
+    }
+
+    // Gatekeeper assessment gives a local (offline-cache) notarization signal.
+    if let Ok(out) = std::process::Command::new("/usr/sbin/spctl")
+        .args(["--assess", "--type", "execute", "--verbose=2"])
+        .arg(path)
+        .output()
+    {
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let text = format!("{}\n{}", stdout, stderr);
+        info.gatekeeper_accepted = Some(out.status.success());
+        parse_spctl_output(&text, &mut info);
+    }
+    info
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn parse_spctl_output(text: &str, info: &mut CodeSignInfo) {
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(src) = line.strip_prefix("source=") {
+            let src = src.trim();
+            if !src.is_empty() {
+                let lower = src.to_lowercase();
+                info.notarized = if lower.starts_with("notarized") {
+                    Some(true)
+                } else if lower.starts_with("unnotarized") {
+                    Some(false)
+                } else {
+                    None
+                };
+                info.gatekeeper_source = Some(src.to_string());
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn inspect_macos(
+    path: &Path,
+    meta: &fs::Metadata,
+    xattrs: &[XattrInfo],
+    opts: &InspectOptions,
+) -> MacosMeta {
+    use std::os::macos::fs::MetadataExt;
+    let bsd_flags = meta.st_flags();
+    let compressed = bsd_flags & libc::UF_COMPRESSED != 0
+        || xattrs.iter().any(|x| x.name == "com.apple.decmpfs");
+    let dataless = bsd_flags & MACOS_SF_DATALESS != 0;
+    let mut m = MacosMeta {
+        bsd_flags,
+        bsd_flag_labels: macos_flag_labels(bsd_flags),
+        compressed,
+        dataless,
+        ..Default::default()
+    };
+    if let Some(bytes) = crate::xattr::read_xattr(path, "com.apple.metadata:kMDItemWhereFroms") {
+        m.where_froms = crate::plist::parse_plist_strings(&bytes)
+            .into_iter()
+            .map(|u| u.trim().to_string())
+            .filter(|u| !u.is_empty())
+            .collect();
+    }
+    if let Some(bytes) = crate::xattr::read_xattr(path, "com.apple.quarantine") {
+        m.quarantine = Some(parse_quarantine_bytes(&bytes));
+    }
+    m.finder = inspect_finder(path);
+    if opts.codesign {
+        m.codesign = Some(run_codesign_check(path));
+    }
+    m
+}
+
 #[cfg(windows)]
 struct WindowsDetails {
     meta: WindowsMeta,
@@ -1253,6 +1648,39 @@ pub fn inspect_file(path: &Path, opts: &InspectOptions) -> Result<FileReport, Sc
         report.unix = Some(um);
     }
 
+    #[cfg(target_os = "macos")]
+    {
+        let mm = inspect_macos(&norm, &meta, &report.xattrs, opts);
+        for label in &mm.bsd_flag_labels {
+            if !report.storage_flags.iter().any(|f| f == label) {
+                report.storage_flags.push(label.clone());
+            }
+        }
+        if mm.compressed && !report.storage_flags.iter().any(|f| f == "compressed") {
+            report.storage_flags.push("compressed".into());
+        }
+        if mm.dataless && !report.storage_flags.iter().any(|f| f == "dataless") {
+            report.storage_flags.push("dataless".into());
+        }
+        if mm.dataless
+            && !report
+                .storage_flags
+                .iter()
+                .any(|f| f == "cloud-placeholder")
+        {
+            report.storage_flags.push("cloud-placeholder".into());
+        }
+        if mm.quarantine.is_some() && !report.storage_flags.iter().any(|f| f == "quarantined") {
+            report.storage_flags.push("quarantined".into());
+        }
+        if mm.finder.flag_labels.iter().any(|l| l == "hidden")
+            && !report.storage_flags.iter().any(|f| f == "hidden")
+        {
+            report.storage_flags.push("hidden".into());
+        }
+        report.macos = Some(mm);
+    }
+
     #[cfg(not(any(windows, unix)))]
     {
         let c = stats.bytes_per_cluster.max(512) as u64;
@@ -1267,7 +1695,8 @@ pub fn inspect_file(path: &Path, opts: &InspectOptions) -> Result<FileReport, Sc
     let is_cloud_placeholder = report
         .windows
         .as_ref()
-        .is_some_and(|w| w.is_cloud_placeholder);
+        .is_some_and(|w| w.is_cloud_placeholder)
+        || report.macos.as_ref().is_some_and(|m| m.dataless);
     report.cluster_waste_bytes = report.allocated_bytes as i64 - report.logical_bytes as i64;
     if report.logical_bytes > 0
         && report.allocated_bytes > 0
@@ -1291,6 +1720,25 @@ pub fn inspect_file(path: &Path, opts: &InspectOptions) -> Result<FileReport, Sc
             "Hard-linked ({} directory entries share the same data); removing one path does not free disk space until all links are removed.",
             report.hard_link_count
         ));
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(ref mm) = report.macos {
+        if mm.dataless {
+            report.notes.push(
+                "Dataless (iCloud/File Provider) placeholder: content is not stored locally; reading it would trigger a download.".into(),
+            );
+        }
+        if mm.compressed {
+            report.notes.push(
+                "macOS filesystem-compressed file (decmpfs/UF_COMPRESSED); allocated size is smaller than logical size.".into(),
+            );
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    if opts.codesign {
+        report
+            .warnings
+            .push("--codesign is only available on macOS; skipped.".into());
     }
     if report.symlink_broken {
         report
@@ -1387,6 +1835,66 @@ pub fn file_report_json(r: &FileReport) -> Value {
             "schema_version": s.schema_version,
             "user_version": s.user_version,
             "encoding": s.encoding,
+        })
+    });
+    let macos_json = r.macos.as_ref().map(|m| {
+        let quarantine_json = m.quarantine.as_ref().map(|q| {
+            json!({
+                "flags": q.flags,
+                "flags_hex": q.flags_hex,
+                "timestamp_unix": q.timestamp_unix,
+                "timestamp": q.timestamp,
+                "agent": q.agent,
+                "uuid": q.uuid,
+                "raw": q.raw,
+            })
+        });
+        let tags_json: Vec<Value> = m
+            .finder
+            .tags
+            .iter()
+            .map(|t| {
+                json!({
+                    "name": t.name,
+                    "color": t.color,
+                    "color_name": t.color_name,
+                })
+            })
+            .collect();
+        let codesign_json = m.codesign.as_ref().map(|c| {
+            json!({
+                "signed": c.signed,
+                "identifier": c.identifier,
+                "format": c.format,
+                "flags": c.flags,
+                "hardened_runtime": c.hardened_runtime,
+                "ad_hoc": c.ad_hoc,
+                "team_id": c.team_id,
+                "authorities": c.authorities,
+                "timestamp": c.timestamp,
+                "notarized": c.notarized,
+                "gatekeeper_accepted": c.gatekeeper_accepted,
+                "gatekeeper_source": c.gatekeeper_source,
+                "error": c.error,
+            })
+        });
+        json!({
+            "bsd_flags": m.bsd_flags,
+            "bsd_flags_hex": format!("0x{:08x}", m.bsd_flags),
+            "bsd_flag_labels": m.bsd_flag_labels,
+            "compressed": m.compressed,
+            "dataless": m.dataless,
+            "where_froms": m.where_froms,
+            "quarantine": quarantine_json,
+            "finder": {
+                "tags": tags_json,
+                "comment": m.finder.comment,
+                "type": m.finder.file_type,
+                "creator": m.finder.creator,
+                "flags": m.finder.flags,
+                "flag_labels": m.finder.flag_labels,
+            },
+            "codesign": codesign_json,
         })
     });
     json!({
@@ -1497,6 +2005,7 @@ pub fn file_report_json(r: &FileReport) -> Value {
             "setgid": u.is_setgid,
             "sticky": u.is_sticky,
         })),
+        "macos": macos_json,
         "mft": r.mft.as_ref().map(|m| json!({
             "record_number": m.record_num,
             "sequence": m.sequence,
@@ -1783,6 +2292,131 @@ pub fn print_file_report(r: &FileReport, pal: &Palette) {
             ),
         );
     }
+    if let Some(ref mm) = r.macos {
+        if mm.bsd_flags != 0 || !mm.bsd_flag_labels.is_empty() {
+            let labels = if mm.bsd_flag_labels.is_empty() {
+                "(none)".to_string()
+            } else {
+                mm.bsd_flag_labels.join(", ")
+            };
+            kv("BSD flags", format!("{}  (0x{:X})", labels, mm.bsd_flags));
+        }
+        if !mm.where_froms.is_empty() {
+            kv("Downloaded from", pal.cyan(&mm.where_froms[0]));
+            for url in mm.where_froms.iter().skip(1) {
+                println!("    {} {}", pal.gray("•"), url);
+            }
+        }
+        if let Some(ref q) = mm.quarantine {
+            let mut parts = Vec::new();
+            if let Some(ref hex) = q.flags_hex {
+                parts.push(format!("flags {}", hex));
+            }
+            if let Some(ref ts) = q.timestamp {
+                parts.push(format!("since {}", ts));
+            }
+            if let Some(ref agent) = q.agent {
+                parts.push(format!("agent {}", agent));
+            }
+            if let Some(ref uuid) = q.uuid {
+                parts.push(format!("id {}", uuid));
+            }
+            let text = if parts.is_empty() {
+                q.raw.clone().unwrap_or_default()
+            } else {
+                parts.join("  ·  ")
+            };
+            kv("Quarantine", pal.yellow(&text));
+        }
+        if !mm.finder.tags.is_empty() {
+            let tags: Vec<String> = mm
+                .finder
+                .tags
+                .iter()
+                .map(|t| match t.color_name {
+                    Some(color) => format!("{} ({})", t.name, color),
+                    None => t.name.clone(),
+                })
+                .collect();
+            kv("Finder tags", tags.join(", "));
+        }
+        if let Some(ref comment) = mm.finder.comment {
+            kv("Finder comment", comment.clone());
+        }
+        if mm.finder.file_type.is_some() || mm.finder.creator.is_some() || mm.finder.flags.is_some()
+        {
+            let mut parts = Vec::new();
+            if let Some(ref ft) = mm.finder.file_type {
+                parts.push(format!("type {}", ft));
+            }
+            if let Some(ref cr) = mm.finder.creator {
+                parts.push(format!("creator {}", cr));
+            }
+            if let Some(flags) = mm.finder.flags {
+                let lbl = if mm.finder.flag_labels.is_empty() {
+                    format!("0x{:04X}", flags)
+                } else {
+                    format!("0x{:04X} ({})", flags, mm.finder.flag_labels.join(", "))
+                };
+                parts.push(format!("flags {}", lbl));
+            }
+            kv("Finder info", parts.join("  ·  "));
+        }
+        if let Some(ref cs) = mm.codesign {
+            let mut parts = vec![if cs.signed {
+                "signed".to_string()
+            } else {
+                "unsigned".to_string()
+            }];
+            if let Some(ref id) = cs.identifier {
+                parts.push(format!("id {}", id));
+            }
+            if let Some(ref team) = cs.team_id {
+                parts.push(format!("team {}", team));
+            }
+            if cs.hardened_runtime {
+                parts.push("hardened runtime".into());
+            }
+            if cs.ad_hoc {
+                parts.push("ad-hoc".into());
+            }
+            if let Some(ref fmt) = cs.format {
+                parts.push(fmt.clone());
+            }
+            let line = parts.join("  ·  ");
+            kv(
+                "Code signature",
+                if cs.signed {
+                    pal.green(&line)
+                } else {
+                    pal.yellow(&line)
+                },
+            );
+            if let Some(ref src) = cs.gatekeeper_source {
+                let notar = match cs.notarized {
+                    Some(true) => "notarized",
+                    Some(false) => "not notarized",
+                    None => "notarization unknown",
+                };
+                kv("Gatekeeper", format!("{}  ·  {}", src, notar));
+            } else if let Some(accepted) = cs.gatekeeper_accepted {
+                kv(
+                    "Gatekeeper",
+                    if accepted {
+                        "accepted".to_string()
+                    } else {
+                        "not accepted".to_string()
+                    },
+                );
+            }
+            if let Some(ref err) = cs.error {
+                kv("Codesign note", pal.gray(err));
+            }
+            for authority in &cs.authorities {
+                println!("    {} {}", pal.gray("•"), authority);
+            }
+        }
+    }
     if let Some(ref mf) = r.mft {
         let layout = if mf.resident {
             "resident (inline inside MFT record)".to_string()
@@ -1857,4 +2491,72 @@ pub fn print_file_report(r: &FileReport, pal: &Palette) {
         println!("  {} {}", pal.yellow("!"), pal.yellow(warn));
     }
     println!();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_macos_quarantine_and_finder_metadata() {
+        let q = parse_quarantine_bytes(b"0081;652f3f2c;Safari;1234-5678\n");
+        assert_eq!(q.flags, Some(0x0081));
+        assert_eq!(q.flags_hex.as_deref(), Some("0x0081"));
+        assert_eq!(q.timestamp_unix, Some(0x652f_3f2c));
+        assert!(q.timestamp.is_some());
+        assert_eq!(q.agent.as_deref(), Some("Safari"));
+        assert_eq!(q.uuid.as_deref(), Some("1234-5678"));
+
+        let tag = parse_finder_tag("Work\n4");
+        assert_eq!(tag.name, "Work");
+        assert_eq!(tag.color, Some(4));
+        assert_eq!(tag.color_name, Some("blue"));
+        let plain = parse_finder_tag("Urgent");
+        assert_eq!(plain.name, "Urgent");
+        assert_eq!(plain.color, None);
+
+        assert_eq!(fourcc(b"ZIP ").as_deref(), Some("ZIP "));
+        assert_eq!(fourcc(&[0, 0, 0, 0]), None);
+        assert_eq!(
+            fourcc(&[0x01, 0x02, 0x03, 0x04]).as_deref(),
+            Some("0x01020304")
+        );
+        let labels = finder_flag_labels(0x0400 | 0x4000);
+        assert!(labels.contains(&"custom-icon".to_string()));
+        assert!(labels.contains(&"hidden".to_string()));
+    }
+
+    #[test]
+    fn parses_codesign_and_gatekeeper_output() {
+        let mut cs = CodeSignInfo {
+            signed: true,
+            ..Default::default()
+        };
+        parse_codesign_output(
+            "Identifier=com.example.tool\nFormat=Mach-O thin (arm64)\n\
+             CodeDirectory v=20500 size=400 flags=0x10002(adhoc,runtime) hashes=5+7\n\
+             Authority=Developer ID Application: Example Corp (TEAM123)\n\
+             Timestamp=1 Jan 2026 at 00:00:00\nTeamIdentifier=TEAM123\n",
+            &mut cs,
+        );
+        assert_eq!(cs.identifier.as_deref(), Some("com.example.tool"));
+        assert_eq!(cs.format.as_deref(), Some("Mach-O thin (arm64)"));
+        assert_eq!(cs.team_id.as_deref(), Some("TEAM123"));
+        assert!(cs.hardened_runtime);
+        assert!(cs.ad_hoc);
+        assert_eq!(cs.authorities.len(), 1);
+        assert_eq!(cs.timestamp.as_deref(), Some("1 Jan 2026 at 00:00:00"));
+
+        let mut accepted = CodeSignInfo::default();
+        parse_spctl_output("accepted\nsource=Notarized Developer ID\n", &mut accepted);
+        assert_eq!(accepted.notarized, Some(true));
+        assert_eq!(
+            accepted.gatekeeper_source.as_deref(),
+            Some("Notarized Developer ID")
+        );
+
+        let mut rejected = CodeSignInfo::default();
+        parse_spctl_output("rejected\nsource=Unnotarized Developer ID\n", &mut rejected);
+        assert_eq!(rejected.notarized, Some(false));
+    }
 }

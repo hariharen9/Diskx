@@ -212,3 +212,214 @@ fn mcp_exposes_file_tool() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[cfg(target_os = "macos")]
+fn set_macos_xattr(path: &std::path::Path, name: &str, value: &[u8]) -> bool {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(cpath) = CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let Ok(cname) = CString::new(name) else {
+        return false;
+    };
+    unsafe {
+        libc::setxattr(
+            cpath.as_ptr(),
+            cname.as_ptr(),
+            value.as_ptr() as *const libc::c_void,
+            value.len(),
+            0,
+            0,
+        ) == 0
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn inspect_reports_macos_metadata_xattrs_and_bsd_flags() {
+    let dir = temp_dir("inspect_macos_meta");
+    let f = dir.join("report.zip");
+    fs::write(&f, b"PK\x03\x04demo payload").unwrap();
+
+    let quarantine = b"0081;652f3f2c;Safari;11111111-2222-3333-4444-555555555555";
+    let where_froms = br#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><array>
+<string>https://downloads.example.com/files/report.zip</string>
+<string>https://example.com/projects</string>
+</array></plist>"#;
+    let tags = br#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><array>
+<string>Work
+4</string>
+<string>Urgent</string>
+</array></plist>"#;
+    let comment = br#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><string>Quarterly report</string></plist>"#;
+    let mut finder_info = [0u8; 32];
+    finder_info[0..4].copy_from_slice(b"ZIP ");
+    finder_info[4..8].copy_from_slice(b"SafA");
+    finder_info[8..10].copy_from_slice(&0x0400u16.to_be_bytes()); // custom icon
+
+    let set_ok = set_macos_xattr(&f, "com.apple.quarantine", quarantine)
+        && set_macos_xattr(&f, "com.apple.metadata:kMDItemWhereFroms", where_froms)
+        && set_macos_xattr(&f, "com.apple.metadata:_kMDItemUserTags", tags)
+        && set_macos_xattr(&f, "com.apple.metadata:kMDItemFinderComment", comment)
+        && set_macos_xattr(&f, "com.apple.FinderInfo", &finder_info);
+    if !set_ok {
+        eprintln!("skipping macOS metadata test: filesystem lacks xattr support");
+        let _ = fs::remove_dir_all(&dir);
+        return;
+    }
+
+    // BSD UF_HIDDEN flag (read back through FileReport.macos.bsd_flags).
+    let flags_set = {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        let cpath = CString::new(f.as_os_str().as_bytes()).unwrap();
+        unsafe { libc::chflags(cpath.as_ptr(), libc::UF_HIDDEN as libc::c_uint) == 0 }
+    };
+
+    let out = Command::new(bin())
+        .args(["file"])
+        .arg(&f)
+        .args(["--json", "--color", "never"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let mac = &v["macos"];
+    assert_eq!(mac["quarantine"]["flags"], 0x81);
+    assert_eq!(mac["quarantine"]["flags_hex"], "0x0081");
+    assert_eq!(mac["quarantine"]["timestamp_unix"], 0x652f3f2c_u64);
+    assert_eq!(mac["quarantine"]["agent"], "Safari");
+    assert_eq!(
+        mac["quarantine"]["uuid"],
+        "11111111-2222-3333-4444-555555555555"
+    );
+    assert_eq!(
+        mac["where_froms"][0],
+        "https://downloads.example.com/files/report.zip"
+    );
+    assert_eq!(mac["where_froms"][1], "https://example.com/projects");
+    assert_eq!(mac["finder"]["tags"][0]["name"], "Work");
+    assert_eq!(mac["finder"]["tags"][0]["color"], 4);
+    assert_eq!(mac["finder"]["tags"][0]["color_name"], "blue");
+    assert_eq!(mac["finder"]["tags"][1]["name"], "Urgent");
+    assert!(mac["finder"]["tags"][1]["color"].is_null());
+    assert_eq!(mac["finder"]["comment"], "Quarterly report");
+    assert_eq!(mac["finder"]["type"], "ZIP ");
+    assert_eq!(mac["finder"]["creator"], "SafA");
+    assert_eq!(mac["finder"]["flags"], 0x0400);
+    assert!(
+        mac["finder"]["flag_labels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l == "custom-icon")
+    );
+    assert_eq!(mac["compressed"], false);
+    assert_eq!(mac["dataless"], false);
+    assert!(mac["codesign"].is_null());
+    let storage_flags = v["storage_flags"].as_array().unwrap();
+    assert!(storage_flags.iter().any(|f| f == "quarantined"));
+    if flags_set {
+        assert_ne!(mac["bsd_flags"].as_u64().unwrap() & 0x8000, 0);
+        assert!(
+            mac["bsd_flag_labels"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|l| l == "hidden")
+        );
+        assert!(storage_flags.iter().any(|f| f == "hidden"));
+    }
+
+    // Human-readable output surfaces the same macOS metadata.
+    let human = Command::new(bin())
+        .args(["file"])
+        .arg(&f)
+        .args(["--color", "never"])
+        .output()
+        .unwrap();
+    assert!(human.status.success());
+    let text = String::from_utf8_lossy(&human.stdout);
+    assert!(text.contains("Quarantine"), "{text}");
+    assert!(text.contains("Safari"), "{text}");
+    assert!(text.contains("Downloaded from"), "{text}");
+    assert!(text.contains("Finder tags"), "{text}");
+    assert!(text.contains("Work (blue)"), "{text}");
+    assert!(text.contains("Finder comment"), "{text}");
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn inspect_macos_codesign_is_opt_in_and_read_only() {
+    // Signed Apple binary reports signature details only when requested.
+    let plain = Command::new(bin())
+        .args(["file", "/bin/ls", "--json", "--color", "never"])
+        .output()
+        .unwrap();
+    assert!(plain.status.success());
+    let pv: Value = serde_json::from_slice(&plain.stdout).unwrap();
+    assert!(pv["macos"]["codesign"].is_null());
+
+    let signed = Command::new(bin())
+        .args([
+            "file",
+            "/bin/ls",
+            "--codesign",
+            "--json",
+            "--color",
+            "never",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        signed.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&signed.stderr)
+    );
+    let sv: Value = serde_json::from_slice(&signed.stdout).unwrap();
+    let cs = &sv["macos"]["codesign"];
+    assert_eq!(cs["signed"], true);
+    assert_eq!(cs["identifier"], "com.apple.ls");
+    assert!(!cs["authorities"].as_array().unwrap().is_empty());
+    assert!(cs["error"].is_null());
+
+    // Unsigned file: codesign is reported as unsigned, with an explanatory error.
+    let dir = temp_dir("inspect_macos_unsigned");
+    let f = dir.join("unsigned.sh");
+    fs::write(&f, b"#!/bin/sh\necho hi\n").unwrap();
+    let out = Command::new(bin())
+        .args(["file"])
+        .arg(&f)
+        .args(["--codesign", "--json", "--color", "never"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let uv: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(uv["macos"]["codesign"]["signed"], false);
+    assert!(
+        uv["macos"]["codesign"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("not signed")
+    );
+
+    // Human output includes the signature summary.
+    let human = Command::new(bin())
+        .args(["file", "/bin/ls", "--codesign", "--color", "never"])
+        .output()
+        .unwrap();
+    assert!(human.status.success());
+    assert!(String::from_utf8_lossy(&human.stdout).contains("Code signature"));
+
+    let _ = fs::remove_dir_all(&dir);
+}

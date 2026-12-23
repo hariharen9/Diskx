@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Cross-platform download-origin forensics** (`diskx origins`, MCP `origins` tool): now reads macOS `com.apple.metadata:kMDItemWhereFroms` xattrs (binary and XML plists) and Linux `user.xdg.origin.url` / `user.xdg.referrer.url` xattrs in addition to Windows NTFS `:Zone.Identifier` ADS, ranking download domains and source URLs on all three platforms.
+- **macOS file forensics** (`diskx file` / MCP `file` tool): reports BSD flags (`st_flags` incl. `UF_COMPRESSED` and dataless `SF_DATALESS` iCloud/file-provider placeholders, with no-download handling), `com.apple.quarantine` (flags, timestamp, agent, UUID), WhereFroms provenance, Finder tags/comment/FinderInfo, and an opt-in `--codesign` / MCP `codesign: true` read-only `codesign` + `spctl` summary (signed, identifier, team ID, hardened runtime, ad-hoc, authorities, Gatekeeper/notarization).
+- **macOS ecosystem fingerprinting** (`diskx apps`, MCP `apps` tool): detects Homebrew caches/downloads, Xcode DerivedData/Archives/DeviceSupport/CoreSimulator/caches, CocoaPods, SwiftPM, JetBrains IDE caches, Docker Desktop data + `Docker.raw` VM disks, Trash (`.Trash`/`.Trashes`), and UTM/Parallels/VMware/VirtualBox VM bundles regardless of scan root, each with risk tags and safe native commands.
+- **Shared plist & xattr modules** (`src/plist.rs`, `src/xattr.rs`): zero-dependency binary/XML plist string parser and read-only macOS/Linux extended-attribute helpers shared by origins and file forensics.
 
 ## [1.0.0] - 2026-12-22
 

@@ -205,7 +205,7 @@ pub fn print_guide(to_stderr: bool) {
         ),
         (
             "apps",
-            "Detect AI/ML models, dev caches, virtual disks, and safe native commands",
+            "Detect AI/ML models, dev caches (incl. macOS Xcode/Homebrew/CocoaPods/SwiftPM/JetBrains), Docker/VM disks, Trash, and safe native commands",
         ),
         (
             "brief",
@@ -238,7 +238,7 @@ pub fn print_guide(to_stderr: bool) {
         ),
         (
             "file",
-            "Deep single-file inspection (ADS/xattrs, MFT, magic bytes, BLAKE3)",
+            "Deep single-file inspection (ADS/xattrs, macOS BSD flags/quarantine/WhereFroms/Finder tags, optional codesign/Gatekeeper, MFT, magic bytes, BLAKE3)",
         ),
         (
             "snapshot",
@@ -527,7 +527,7 @@ fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "apps",
-            "description": "Detect known AI/ML model caches (HuggingFace, Ollama, LM Studio, pip/uv, loose weights), dev toolchains (Cargo, npm/pnpm/yarn, Python venv, Go, Gradle, Maven, NuGet), Docker/WSL2/VM disks, browser caches, game libraries, and OS system footprints with risk tags and safe native reclaim commands.",
+            "description": "Detect known AI/ML model caches (HuggingFace, Ollama, LM Studio, pip/uv, loose weights), dev toolchains (Cargo, npm/pnpm/yarn, Python venv, Go, Gradle, Maven, NuGet, Xcode DerivedData/Archives/DeviceSupport/CoreSimulator, Homebrew, CocoaPods, SwiftPM, JetBrains), Docker Desktop (`Docker.raw`)/WSL2/UTM/Parallels/VMware/VirtualBox VM disks, Trash, browser caches, game libraries, and OS system footprints with risk tags and safe native reclaim commands.",
             "inputSchema": schema(&[], &[]),
             "annotations": read_only_annotations("Ecosystem & AI-Model Fingerprinting")
         }),
@@ -626,13 +626,14 @@ fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "file",
-            "description": "Deep read-only inspection of a single file: logical vs exact on-disk size, hard links, NTFS alternate data streams / Unix xattrs, elevated MFT record internals, cloud placeholder/sparse/compressed flags, magic-byte content type, extension mismatch warnings, text encoding/line endings, and BLAKE3 hash.",
+            "description": "Deep read-only inspection of a single file: logical vs exact on-disk size, hard links, NTFS alternate data streams / Unix xattrs, elevated MFT record internals, cloud placeholder/sparse/compressed flags, magic-byte content type, extension mismatch warnings, text encoding/line endings, and BLAKE3 hash. On macOS also reports BSD flags, WhereFroms download provenance, quarantine, Finder tags/comment/FinderInfo, and optional codesign/Gatekeeper status (codesign: true).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "path": {"type": "string", "description": "Path to the file to inspect"},
                     "hash": {"type": "string", "enum": ["auto", "always", "never"], "description": "BLAKE3 hashing mode (default auto: files <= 64 MB)"},
                     "use_mft": {"type": "boolean", "description": "Include elevated NTFS $MFT record internals on Windows (default true)"},
+                    "codesign": {"type": "boolean", "description": "On macOS, also run read-only codesign/spctl checks (signed, hardened runtime, team ID, notarization; default false)"},
                     "compact": {"type": "boolean", "description": "Omit verbose/redundant fields to save context tokens (default false)"}
                 },
                 "required": ["path"]
@@ -938,7 +939,11 @@ fn call_tool(name: &str, args: &Value, session: &mut SessionCache) -> Result<Val
                 .get("use_mft")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(true);
-            let opts = crate::inspect::InspectOptions { hash, use_mft };
+            let opts = crate::inspect::InspectOptions {
+                hash,
+                use_mft,
+                codesign: arg_bool(args, "codesign"),
+            };
             let report =
                 crate::inspect::inspect_file(Path::new(&path), &opts).map_err(|e| e.to_string())?;
             crate::inspect::file_report_json(&report)

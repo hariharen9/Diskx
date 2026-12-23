@@ -247,6 +247,168 @@ fn apps_fingerprints_ai_and_dev_ecosystems_with_risk_and_commands() {
 }
 
 #[test]
+fn apps_fingerprints_macos_ecosystems_regardless_of_scan_root() {
+    let tmp = TempDir::new("apps_macos");
+    let files = [
+        "Library/Caches/Homebrew/downloads/bottle.tar.gz",
+        "Library/Caches/com.apple.dt.Xcode/cache.data",
+        "Library/Developer/Xcode/DerivedData/App/Build/app.o",
+        "Library/Developer/Xcode/Archives/2026-01-01/App.xcarchive/Info.plist",
+        "Library/Developer/Xcode/iOS DeviceSupport/17.0/Symbols/app.symbols",
+        "Library/Developer/CoreSimulator/Devices/demo/data/disk.img",
+        "Library/Caches/CocoaPods/Pods/pod.a",
+        "Library/Caches/org.swift.swiftpm/repositories/pkg.git/HEAD",
+        "Library/Caches/JetBrains/IntelliJIdea2026/index.bin",
+        "Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw",
+        "Library/Group Containers/group.com.docker/data/vms/0/data/Docker.raw",
+        ".Trash/old-download.zip",
+        ".Trashes/501/external-trash.bin",
+        "VMs/Demo.utm/Data/disk.qcow2",
+        "VMs/Windows.pvm/disk.hdd",
+        "VMs/Fusion.vmwarevm/disk.vmdk",
+        "VirtualBox VMs/Linux/disk.vdi",
+    ];
+    for (i, rel) in files.iter().enumerate() {
+        tmp.write(rel, &vec![(i % 250) as u8 + 1; 1024]);
+    }
+
+    let root = tmp.0.to_string_lossy().to_string();
+    let v = run_json(&["apps", &root, "--json", "--no-progress", "--color", "never"]);
+    let items = v["items"].as_array().unwrap();
+    let has = |ecosystem: &str, category: &str, risk: &str| {
+        items
+            .iter()
+            .any(|i| i["ecosystem"] == ecosystem && i["category"] == category && i["risk"] == risk)
+    };
+    for (eco, cat, risk) in [
+        ("homebrew", "dev_toolchain", "regenerable"),
+        ("xcode_cache", "dev_toolchain", "regenerable"),
+        ("xcode", "dev_toolchain", "regenerable"),
+        ("xcode_archives", "dev_toolchain", "review"),
+        ("xcode_device_support", "dev_toolchain", "regenerable"),
+        ("core_simulator", "dev_toolchain", "review"),
+        ("cocoapods", "dev_toolchain", "regenerable"),
+        ("swiftpm", "dev_toolchain", "regenerable"),
+        ("jetbrains", "dev_toolchain", "regenerable"),
+        ("docker", "containers_vms", "review"),
+        ("trash", "trash", "review"),
+        ("utm", "containers_vms", "review"),
+        ("parallels", "containers_vms", "review"),
+        ("vmware_fusion", "containers_vms", "review"),
+        ("virtualbox", "containers_vms", "review"),
+    ] {
+        assert!(has(eco, cat, risk), "missing {eco} finding: {items:#?}");
+    }
+    assert!(
+        items
+            .iter()
+            .any(|i| i["ecosystem"] == "homebrew" && i["suggested_command"] == "brew cleanup")
+    );
+    assert!(
+        items
+            .iter()
+            .any(|i| i["ecosystem"] == "xcode_archives" && i["suggested_command"].is_string())
+    );
+
+    // Scanning a subfolder directly must keep matching (target-relative paths).
+    let caches = tmp.0.join("Library/Caches");
+    let vc = run_json(&[
+        "apps",
+        &caches.to_string_lossy(),
+        "--json",
+        "--no-progress",
+        "--color",
+        "never",
+    ]);
+    let citems = vc["items"].as_array().unwrap();
+    for eco in [
+        "homebrew",
+        "xcode_cache",
+        "cocoapods",
+        "swiftpm",
+        "jetbrains",
+    ] {
+        assert!(
+            citems.iter().any(|i| i["ecosystem"] == eco),
+            "missing {eco} when scanning Caches: {citems:#?}"
+        );
+    }
+
+    let xcode = tmp.0.join("Library/Developer/Xcode");
+    let vx = run_json(&[
+        "apps",
+        &xcode.to_string_lossy(),
+        "--json",
+        "--no-progress",
+        "--color",
+        "never",
+    ]);
+    let xitems = vx["items"].as_array().unwrap();
+    for eco in ["xcode_archives", "xcode_device_support", "xcode"] {
+        assert!(
+            xitems.iter().any(|i| i["ecosystem"] == eco),
+            "missing {eco} when scanning Xcode dir: {xitems:#?}"
+        );
+    }
+
+    let containers = tmp.0.join("Library/Containers");
+    let vct = run_json(&[
+        "apps",
+        &containers.to_string_lossy(),
+        "--json",
+        "--no-progress",
+        "--color",
+        "never",
+    ]);
+    assert!(
+        vct["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["ecosystem"] == "docker")
+    );
+
+    // Docker.raw is detected as a loose file when scanning its data directory.
+    let docker_data = tmp
+        .0
+        .join("Library/Containers/com.docker.docker/Data/vms/0/data");
+    let vd = run_json(&[
+        "apps",
+        &docker_data.to_string_lossy(),
+        "--json",
+        "--no-progress",
+        "--color",
+        "never",
+    ]);
+    let ditems = vd["items"].as_array().unwrap();
+    assert!(
+        ditems
+            .iter()
+            .any(|i| i["ecosystem"] == "docker_vm" && i["risk"] == "review"),
+        "missing docker_vm: {ditems:#?}"
+    );
+
+    let group_data = tmp
+        .0
+        .join("Library/Group Containers/group.com.docker/data/vms/0/data");
+    let vg = run_json(&[
+        "apps",
+        &group_data.to_string_lossy(),
+        "--json",
+        "--no-progress",
+        "--color",
+        "never",
+    ]);
+    assert!(
+        vg["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["ecosystem"] == "docker_vm")
+    );
+}
+
+#[test]
 fn brief_reclaim_avoids_double_counting_duplicates_inside_caches() {
     let tmp = TempDir::new("dedup_reclaim");
     let dup_payload = vec![7u8; 2 * 1024 * 1024];

@@ -589,6 +589,7 @@ fn cmd_file(c: FileCmd) -> Result<(), String> {
     let opts = inspect::InspectOptions {
         hash,
         use_mft: !c.no_mft,
+        codesign: c.codesign,
     };
     let report = inspect::inspect_file(&c.path, &opts).map_err(|e| e.to_string())?;
     if c.out.json || c.out.yaml {

@@ -9,9 +9,9 @@ use std::path::PathBuf;
 const AFTER_HELP: &str = r#"QUICK START (HUMAN & AI):
   diskx drives                         List mounted drives, free space & NTFS MFT status
   diskx brief [PATH]                   One-shot digest (health, drivers, git, deduplicated reclaim)
-  diskx apps [PATH]                    AI/ML models, dev caches, VMs & safe native commands
+  diskx apps [PATH]                    AI/ML models, dev caches (Xcode/Homebrew/...), VMs, Trash & native commands
   diskx folder <DIR>                   Deep folder forensics (kind, risk, mix, dormancy, caches)
-  diskx <FILE>                         File forensics: entropy, PE/ELF, GGUF, ZIP, SQLite, VT
+  diskx <FILE>                         File forensics: entropy, PE/ELF, GGUF, ZIP, SQLite, macOS metadata/codesign, VT
   diskx origins [PATH]                 Download-origin domains & URLs (ADS / xattrs)
   diskx recent [WINDOW] [PATH]         Instant triage: files touched in 30m, 1h, 24h, 7d
   diskx health [PATH]                  Tiny hotspots, hard links, case collisions, MAX_PATH
@@ -39,9 +39,9 @@ SAFETY:
 const AFTER_LONG_HELP: &str = r#"QUICK START:
   diskx drives                                  All mounted drives, free space & NTFS MFT status
   diskx brief [PATH] [--with-duplicates]        One-shot brief: health, drivers, git, reclaim math
-  diskx apps [PATH]                             AI/ML models, dev caches, VMs & native commands
+  diskx apps [PATH]                             AI/ML models, macOS dev caches (Xcode/Homebrew/CocoaPods/SwiftPM/JetBrains), VMs, Trash & native commands
   diskx folder <DIR>                            Deep folder profile: kind, risk, mix, dormancy
-  diskx <FILE> [--hash | --vt | --no-hash]      File forensics: entropy, PE/ELF, GGUF, ZIP, SQLite, VT
+  diskx <FILE> [--hash | --vt | --no-hash | --codesign]  File forensics: entropy, PE/ELF/GGUF/ZIP/SQLite/VT; macOS metadata & codesign
   diskx origins [PATH]                          Download origins & URLs (Windows ADS, macOS/Unix xattrs)
   diskx recent [1h|24h|7d] [PATH]               Instant triage of recently created/modified files
   diskx health [PATH]                           Tiny-file hotspots, hard links, case traps, MAX_PATH
@@ -142,13 +142,13 @@ pub enum Cmd {
     Info(InfoCmd),
     /// List all mounted drives/volumes with free space, filesystem, and NTFS MFT status
     Drives(DrivesCmd),
-    /// Detect AI/ML model caches, dev toolchains, virtual disks, browsers, and system footprints
+    /// Detect AI/ML model caches, dev toolchains (incl. macOS Xcode/Homebrew/cocoapods/SwiftPM), virtual disks, Trash, browsers, and system footprints
     Apps(AppsCmd),
     /// One-shot executive brief (health, drivers, git, deduplicated reclaimable space, next actions)
     Brief(BriefCmd),
     /// Deep read-only forensics for a single directory (classification, risk, mix, caches, dormancy)
     Folder(FolderCmd),
-    /// Inspect a single file in depth (metadata, on-disk size, links, ADS/xattrs, magic bytes, BLAKE3)
+    /// Inspect a single file in depth (metadata, on-disk size, links, ADS/xattrs, macOS flags/quarantine/Finder/codesign, magic bytes, BLAKE3)
     File(FileCmd),
     /// Manage the metadata cache
     Cache(CacheCmd),
@@ -438,6 +438,9 @@ pub struct FileCmd {
     /// Skip elevated raw NTFS $MFT record lookup on Windows
     #[arg(long)]
     pub no_mft: bool,
+    /// On macOS, also run read-only codesign/spctl checks (signed, hardened runtime, notarization)
+    #[arg(long)]
+    pub codesign: bool,
     #[command(flatten)]
     pub out: OutputArgs,
 }
