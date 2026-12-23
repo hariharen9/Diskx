@@ -59,7 +59,7 @@ Helpful setup commands for humans:
 | `apps` | AI/ML models, dev caches, virtual disks, browser caches, risk tags & safe native commands | `readOnlyHint: true` |
 | `brief` | One-shot executive digest: health, growth rate, classified drivers, git, deduplicated reclaim | `readOnlyHint: true` |
 | `folder` | Deep folder forensics: kind, risk, evidence signals, dormancy, mix, nested repos/caches | `readOnlyHint: true` |
-| `origins` | Download-origin domains & URLs from Windows `:Zone.Identifier` ADS | `readOnlyHint: true` |
+| `origins` | Download-origin domains & URLs (Windows `:Zone.Identifier`, macOS WhereFroms, Linux xdg xattrs) | `readOnlyHint: true` |
 | `recent` | Instant triage of files created/modified in a window (`30m`, `1h`, `24h`, `7d`) | `readOnlyHint: true` |
 | `health` | Structural diagnostics: tiny hotspots, hard-link map, case collisions, MAX_PATH risks | `readOnlyHint: true` |
 | `scan` | Summary totals, counts, largest dirs/files, extensions (caches index in memory) | `readOnlyHint: true` |
@@ -101,7 +101,7 @@ diskx diff [path] --json --compact             # recent-activity fallback on fir
 diskx diff [path] --since 30d --no-save        # read-only first-run check
 diskx snapshot save [path] --name before
 diskx snapshot list --json
-diskx origins [path] --json --compact          # download domains & URLs (Windows ADS)
+diskx origins [path] --json --compact          # download domains & URLs (Windows ADS, macOS/Linux xattrs)
 diskx recent 24h [path] --json --compact       # files touched in last 24h
 diskx health [path] --json --compact           # tiny hotspots, hard links, case traps, MAX_PATH
 diskx git [path] --json --compact              # single repo or multi-repo workspace

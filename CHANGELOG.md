@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Cross-platform download-origin forensics** (`diskx origins`, MCP `origins` tool): now reads macOS `com.apple.metadata:kMDItemWhereFroms` xattrs (binary and XML plists) and Linux `user.xdg.origin.url` / `user.xdg.referrer.url` xattrs in addition to Windows NTFS `:Zone.Identifier` ADS, ranking download domains and source URLs on all three platforms.
+
 ## [1.0.0] - 2026-12-22
 
 ### Added

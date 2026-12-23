@@ -12,7 +12,7 @@ const AFTER_HELP: &str = r#"QUICK START (HUMAN & AI):
   diskx apps [PATH]                    AI/ML models, dev caches, VMs & safe native commands
   diskx folder <DIR>                   Deep folder forensics (kind, risk, mix, dormancy, caches)
   diskx <FILE>                         File forensics: entropy, PE/ELF, GGUF, ZIP, SQLite, VT
-  diskx origins [PATH]                 Download-origin domains & URLs (:Zone.Identifier ADS)
+  diskx origins [PATH]                 Download-origin domains & URLs (ADS / xattrs)
   diskx recent [WINDOW] [PATH]         Instant triage: files touched in 30m, 1h, 24h, 7d
   diskx health [PATH]                  Tiny hotspots, hard links, case collisions, MAX_PATH
   diskx diff [PATH]                    What changed? (auto-saves rolling baseline; --no-save skips)
@@ -42,7 +42,7 @@ const AFTER_LONG_HELP: &str = r#"QUICK START:
   diskx apps [PATH]                             AI/ML models, dev caches, VMs & native commands
   diskx folder <DIR>                            Deep folder profile: kind, risk, mix, dormancy
   diskx <FILE> [--hash | --vt | --no-hash]      File forensics: entropy, PE/ELF, GGUF, ZIP, SQLite, VT
-  diskx origins [PATH]                          Download origins & URLs (Windows :Zone.Identifier ADS)
+  diskx origins [PATH]                          Download origins & URLs (Windows ADS, macOS/Unix xattrs)
   diskx recent [1h|24h|7d] [PATH]               Instant triage of recently created/modified files
   diskx health [PATH]                           Tiny-file hotspots, hard links, case traps, MAX_PATH
   diskx diff [PATH] [--since 30d] [--no-save]   Change tracking (mtime fallback + rolling baseline)
@@ -158,7 +158,7 @@ pub enum Cmd {
     Diff(DiffCmd),
     /// Auto-detect Git repositories and break down tracked, gitignored, untracked, and .git sizes
     Git(GitCmd),
-    /// Download-origin forensics from Windows :Zone.Identifier ADS (domains, URLs, sizes)
+    /// Download-origin forensics: Windows :Zone.Identifier ADS, macOS WhereFroms, Linux xdg xattrs
     Origins(OriginsCmd),
     /// Instant triage: files created or modified within a recent window (e.g. 1h, 24h, 7d)
     Recent(RecentCmd),

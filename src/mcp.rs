@@ -254,7 +254,7 @@ pub fn print_guide(to_stderr: bool) {
         ),
         (
             "origins",
-            "Download-origin domains & URLs from Windows :Zone.Identifier ADS",
+            "Download-origin domains & URLs (Windows :Zone.Identifier, macOS WhereFroms, Linux xdg xattrs)",
         ),
         (
             "recent",
@@ -547,7 +547,7 @@ fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "origins",
-            "description": "Download-origin forensics from Windows NTFS :Zone.Identifier ADS (Mark of the Web). Ranks domains by downloaded bytes and lists source HostUrl/ReferrerUrl. Gracefully returns supported=false on non-Windows.",
+            "description": "Download-origin forensics from OS/browser provenance: Windows NTFS :Zone.Identifier ADS (Mark of the Web), macOS com.apple.metadata:kMDItemWhereFroms xattr (binary/XML plist), and Linux user.xdg.origin.url / user.xdg.referrer.url xattrs. Ranks domains by downloaded bytes and lists source HostUrl/ReferrerUrl.",
             "inputSchema": schema(&[], &[]),
             "annotations": read_only_annotations("Download Origins")
         }),

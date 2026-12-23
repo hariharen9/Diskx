@@ -316,6 +316,130 @@ fn recent_health_and_origins_commands_work() {
     let orig = run_json(&["origins", &p, "--json", "--no-progress", "--color", "never"]);
     assert_eq!(orig["schema"], "diskx/v1");
     assert_eq!(orig["command"], "origins");
-    #[cfg(windows)]
     assert_eq!(orig["supported"], true);
+}
+
+#[cfg(unix)]
+fn set_xattr_for_test(path: &std::path::Path, name: &str, value: &[u8]) -> bool {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(cpath) = CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let Ok(cname) = CString::new(name) else {
+        return false;
+    };
+    #[cfg(target_os = "macos")]
+    let rc = unsafe {
+        libc::setxattr(
+            cpath.as_ptr(),
+            cname.as_ptr(),
+            value.as_ptr() as *const libc::c_void,
+            value.len(),
+            0,
+            0,
+        )
+    };
+    #[cfg(target_os = "linux")]
+    let rc = unsafe {
+        libc::setxattr(
+            cpath.as_ptr(),
+            cname.as_ptr(),
+            value.as_ptr() as *const libc::c_void,
+            value.len(),
+            0,
+        )
+    };
+    rc == 0
+}
+
+#[cfg(unix)]
+#[test]
+fn origins_reads_macos_wherefroms_and_linux_xdg_xattrs() {
+    let tmp = TempDir::new("origins_xattr");
+    tmp.write("downloads/report.zip", &vec![7u8; 8192]);
+    let file = tmp.0.join("downloads").join("report.zip");
+
+    #[cfg(target_os = "macos")]
+    {
+        // Minimal binary plist: array of [HostUrl, ReferrerUrl].
+        fn plist2(a: &str, b: &str) -> Vec<u8> {
+            let objs: Vec<Vec<u8>> = vec![
+                vec![0xA2, 0x01, 0x02],
+                {
+                    let mut v = vec![0x5F, 0x10, a.len() as u8];
+                    v.extend_from_slice(a.as_bytes());
+                    v
+                },
+                {
+                    let mut v = vec![0x5F, 0x10, b.len() as u8];
+                    v.extend_from_slice(b.as_bytes());
+                    v
+                },
+            ];
+            let mut out = b"bplist00".to_vec();
+            let mut offs = Vec::new();
+            for o in &objs {
+                offs.push(out.len() as u8);
+                out.extend_from_slice(o);
+            }
+            let table = out.len() as u64;
+            for o in &offs {
+                out.push(*o);
+            }
+            let mut trailer = vec![0u8; 32];
+            trailer[6] = 1;
+            trailer[7] = 1;
+            trailer[8..16].copy_from_slice(&(objs.len() as u64).to_be_bytes());
+            trailer[24..32].copy_from_slice(&table.to_be_bytes());
+            out.extend_from_slice(&trailer);
+            out
+        }
+        let val = plist2(
+            "https://downloads.example.com/files/report.zip",
+            "https://example.com/page",
+        );
+        if !set_xattr_for_test(&file, "com.apple.metadata:kMDItemWhereFroms", &val) {
+            eprintln!("skipping origins xattr test: filesystem lacks xattr support");
+            return;
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if !set_xattr_for_test(
+            &file,
+            "user.xdg.origin.url",
+            b"https://downloads.example.com/files/report.zip",
+        ) {
+            eprintln!("skipping origins xattr test: filesystem lacks user xattr support");
+            return;
+        }
+        assert!(set_xattr_for_test(
+            &file,
+            "user.xdg.referrer.url",
+            b"https://example.com/page"
+        ));
+    }
+
+    let p = tmp.0.to_string_lossy().to_string();
+    let orig = run_json(&["origins", &p, "--json", "--no-progress", "--color", "never"]);
+    assert_eq!(orig["supported"], true);
+    assert_eq!(orig["totals"]["files_with_origin"], 1);
+    assert_eq!(orig["totals"]["logical_bytes"], 8192);
+    let domains = orig["domains"].as_array().unwrap();
+    assert_eq!(domains.len(), 1);
+    assert_eq!(domains[0]["domain"], "downloads.example.com");
+    assert_eq!(domains[0]["files"], 1);
+    assert_eq!(domains[0]["logical_bytes"], 8192);
+    let files = orig["files"].as_array().unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0]["path"], "downloads/report.zip");
+    assert_eq!(files[0]["domain"], "downloads.example.com");
+    assert_eq!(
+        files[0]["host_url"],
+        "https://downloads.example.com/files/report.zip"
+    );
+    assert_eq!(files[0]["referrer_url"], "https://example.com/page");
+    assert!(files[0]["zone_id"].is_null());
 }

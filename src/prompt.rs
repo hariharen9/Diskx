@@ -32,7 +32,7 @@ Humans can run `diskx mcp --guide` for setup help or `diskx mcp --print-config` 
    `diskx scan <path> --json --compact --top 10`
 2. Investigate based on the question:
    - AI models / dev caches / VMs? -> `diskx apps [path] --json --compact` (alias: `caches`)
-   - Where did Downloads come from? -> `diskx origins [path] --json --compact` (Windows ADS)
+   - Where did Downloads come from? -> `diskx origins [path] --json --compact` (Windows ADS, macOS WhereFroms, Linux xdg xattrs)
    - What just wrote to disk? -> `diskx recent 24h [path] --json --compact`
    - Structural traps? -> `diskx health [path] --json --compact` (tiny files, hard links, case, MAX_PATH)
    - What is this folder? -> `diskx folder <dir> --json --compact` (or `diskx inspect <dir>`)

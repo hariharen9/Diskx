@@ -26,7 +26,7 @@ diskx git                              # tracked vs gitignored vs .git storage
 diskx search "*.zip"                   # find files fast
 diskx cleanup                          # read-only cleanup candidates
 diskx report -o report.html            # shareable HTML report with interactive treemap
-diskx origins ~\Downloads              # download domains & URLs (:Zone.Identifier)
+diskx origins ~/Downloads               # download domains & URLs (ADS / xattrs)
 diskx recent 24h                       # instant triage: files written in last 24h
 diskx health .                         # tiny hotspots, hard links, case traps, MAX_PATH
 diskx mcp                              # MCP server for AI agents (21 tools, session cache)
@@ -54,7 +54,7 @@ diskx explore                          # interactive TUI with treemap
 - **Deduplicated reclaimable math + risk tags**: unified non-overlapping engine shared by `brief` and `apps` (`truly_reclaimable_bytes`, `double_count_avoided_bytes`, `risk: regenerable|review|user_data|system_critical`) so agents never double-count duplicates or caches inside `target/` / `node_modules/`.
 - **One-shot executive brief** (`diskx brief [--with-duplicates]`): single round-trip digest combining volume health/status, optional snapshot growth rate & runway, classified top drivers, Git repo summary, **deduplicated** reclaimable breakdown (keeping `review_only` large old files separate), and concrete read-only next actions.
 - **Folder forensics** (`diskx folder <dir>` / `diskx inspect <dir>`): semantic classification (`kind`), `risk` tag (`regenerable`, `review`, `user_data`, `system_critical`), evidence signals, dormancy detection, content category mix, storage anomalies (cloud/sparse/compressed), nested Git repos, and nested caches.
-- **Download-origin forensics** (`diskx origins`): reads Windows NTFS `:Zone.Identifier` ADS (Mark of the Web) across a folder to rank which websites/domains downloaded the most bytes, with exact `HostUrl` / `ReferrerUrl` (gracefully reports `supported: false` on Unix).
+- **Download-origin forensics** (`diskx origins`): reads OS/browser download provenance across a folder to rank which websites/domains downloaded the most bytes, with exact source URLs (`HostUrl` / `ReferrerUrl`): Windows NTFS `:Zone.Identifier` ADS (Mark of the Web), macOS `com.apple.metadata:kMDItemWhereFroms` xattr (binary/XML plist), and Linux `user.xdg.origin.url` / `user.xdg.referrer.url` xattrs.
 - **Instant recent-activity triage** (`diskx recent [WINDOW]`): pure `ScanResult` pass listing files created or modified within `30m`, `1h`, `24h`, `7d`, etc., ranked by size or recency.
 - **Structural diagnostics** (`diskx health`): finds tiny-file hotspots (`>= 100` files, avg `<= 16 KB`) with slack bytes, hard-link groups, cross-platform case-collision traps (`Readme.md` vs `readme.md`), and `MAX_PATH` landmines (`>= 240` / `>= 260` chars).
 - **Deep single-file inspection** (`diskx <file>` / `diskx file` / `diskx inspect <file>`): exact on-disk allocated/compressed size (`GetCompressedFileSizeW` on Windows, `st_blocks` on Unix), hard-link paths, NTFS alternate data streams (incl. `:Zone.Identifier` preview) / Unix `xattrs`, elevated NTFS `$MFT` record internals, **Shannon entropy (`0.00–8.00`)**, **PE / ELF / Mach-O executable headers** (arch, subsystem, timestamp, packed warning), **GGUF & Safetensors AI model headers** (architecture, name, tensors, dtypes, estimated params), **zero-extraction ZIP central directory peek** (compression ratio, top 5 entries, zip-bomb warning), **SQLite free-page bloat peek**, magic-byte sniffing, extension mismatch warnings, text encoding/line endings, **BLAKE3 + local SHA-256**, and an offline **VirusTotal link** (`--vt`, zero network / zero uploads).
@@ -187,7 +187,7 @@ diskx duplicates [PATH]          Duplicate files (staged hashing)
 diskx empty [PATH]               Empty files and empty directories
 diskx insights [PATH]            Large/old files, temp dirs, size & age distribution
 diskx tree [PATH]                ASCII directory tree with sizes (also --json / --yaml)
-diskx origins [PATH]             Download-origin domains & URLs (Windows :Zone.Identifier ADS)
+diskx origins [PATH]             Download-origin domains & URLs (Windows ADS, macOS WhereFroms, Linux xattrs)
 diskx recent [WINDOW] [PATH]     Instant triage of files created/modified in a window (e.g. 1h, 24h)
 diskx health [PATH]              Tiny-file hotspots, hard links, case collisions, MAX_PATH risks
 diskx git [PATH]                 Auto-detect Git repos: tracked, gitignored, untracked, and .git sizes
@@ -528,7 +528,7 @@ src/
 ├── reclaim.rs       Non-overlapping deduplicated reclaimable space engine
 ├── brief.rs         One-shot executive brief (health, drivers, git, deduplicated reclaim)
 ├── folder_inspect.rs Deep single-directory forensics (kind, risk, dormancy, mix, caches)
-├── origins.rs       Download-origin forensics from Windows :Zone.Identifier ADS
+├── origins.rs       Download-origin forensics (Windows ADS, macOS WhereFroms, Linux xdg xattrs)
 ├── recent.rs        Instant recent-activity triage (e.g. 30m, 1h, 24h, 7d)
 ├── health.rs        Structural diagnostics (tiny hotspots, hard links, case traps, MAX_PATH)
 ├── peek.rs          Zero-dep entropy, PE/ELF/Mach-O, GGUF/Safetensors, ZIP & SQLite peeks

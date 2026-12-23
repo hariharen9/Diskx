@@ -2150,9 +2150,9 @@
                             <h4>Download Origins</h4>
                             <div class="tg-chips">
                                 <code>diskx origins</code>
-                                <code>:Zone.Identifier</code>
+                                <code>ADS + xattrs</code>
                             </div>
-                            <p>Reads Windows Mark-of-the-Web streams to rank which domains filled your Downloads folder, with exact source URLs.</p>
+                            <p>Reads download provenance &mdash; Windows Mark-of-the-Web streams, macOS WhereFroms xattrs, and Linux xdg origin xattrs &mdash; to rank which domains filled your Downloads folder.</p>
                         </div>
                         <div class="tg-box">
                             <h4>Zero-Extract Archive Peek</h4>
@@ -2647,7 +2647,7 @@
                                 </tr>
                                 <tr>
                                     <td>Download-origin tracking</td>
-                                    <td class="dx">Yes, Windows :Zone.Identifier ADS</td>
+                                    <td class="dx">Yes, Windows ADS + macOS/Linux xattrs</td>
                                     <td>—</td>
                                     <td>—</td>
                                     <td>—</td>
@@ -3062,7 +3062,7 @@
                 ["apps", "AI/ML models, dev caches, VMs & native commands"],
                 ["brief", "one-shot digest + deduplicated reclaim math"],
                 ["folder", "folder forensics: kind, risk, dormancy, mix"],
-                ["origins", "download domains & URLs (:Zone.Identifier)"],
+                ["origins", "download domains & URLs (Windows ADS, macOS/Linux xattrs)"],
                 ["recent", "instant triage: 30m, 1h, 24h, 7d window"],
                 ["health", "tiny hotspots, hard links, case, MAX_PATH"],
                 ["scan", "totals, counts, largest dirs/files, warnings"],
@@ -3266,7 +3266,7 @@
                         "diskx origins ~\\Downloads",
                         `<span class="c1">objects.githubusercontent.com</span>   4.12 GB  <span class="c2">██████████</span>  18 files
 <span class="c1">releases.ubuntu.com</span>             5.80 GB  <span class="c2">██████████████</span>  1 file
-<span class="mu">read from Windows :Zone.Identifier ADS (read-only)</span>`,
+<span class="mu">read from download-origin metadata (read-only)</span>`,
                         "diskx origins ~\\Downloads\ndiskx origins ~\\Downloads --json --compact",
                     ),
                 },
